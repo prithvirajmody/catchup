@@ -1,0 +1,9 @@
+# Ubuntu 24.04: allow bubblewrap to create the namespaces Codex uses.
+# Keep kernel.apparmor_restrict_unprivileged_userns enabled system-wide.
+# Based on the profile pattern recommended by the OpenAI sandbox documentation.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap-userns-restrict /usr/bin/bwrap flags=(unconfined) {
+  userns,
+}

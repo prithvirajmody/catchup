@@ -1,0 +1,273 @@
+/* This week: the cross-course study calendar (see calendar.js). Course identity uses the
+   app's --p0…--p4 palette as a left rule plus the written course code, never colour alone.
+   Status colours come from prep.css (.st-*). */
+
+.page-inner.wide { max-width:1180px }
+
+/* sidebar entry */
+.week-link {
+  display:grid;
+  grid-template-columns:20px 1fr;
+  column-gap:9px;
+  align-items:center;
+  margin:14px 0 2px;
+  padding:10px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--surface);
+  color:var(--ink);
+  text-decoration:none;
+  font-weight:600;
+  font-size:13px
+}
+.week-link svg { width:20px; height:20px; grid-row:span 2; fill:none; stroke:var(--accent); stroke-width:1.7; stroke-linecap:round }
+.week-link small { color:var(--muted); font-weight:400; font-size:11px }
+.week-link:hover { border-color:var(--line2); background:var(--inset) }
+.week-link.on { border-color:var(--accent); background:var(--accent-soft) }
+
+.cal-head-actions { display:flex; gap:8px; flex-wrap:wrap }
+.cal-preview { margin:0 0 14px; padding:8px 12px; border-radius:8px; background:var(--inset); color:var(--ink2); font-size:13px }
+
+.cal-warnings {
+  margin:0 0 18px;
+  padding:12px 16px;
+  border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));
+  border-left:4px solid var(--warn);
+  border-radius:8px;
+  background:color-mix(in srgb,var(--warn) 7%,var(--surface))
+}
+.cal-warnings h3 { margin:0 0 4px; font-size:14px }
+.cal-warnings ul { margin:0; padding-left:18px; font-size:13px; line-height:1.5 }
+
+/* exam cards */
+.cal-exams { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; margin-bottom:16px }
+.cal-exam {
+  padding:14px 16px 12px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface)
+}
+.cal-exam-course { margin:0; color:var(--muted); font-size:12px; font-weight:600; letter-spacing:.02em }
+.cal-exam h3 { margin:2px 0 4px; font:600 19px/1.25 var(--serif) }
+.cal-exam-when { margin:0 0 10px; color:var(--ink2); font-size:13px }
+.cal-exam-when strong { color:var(--bad); font-weight:600 }
+.cal-bar { display:flex; height:8px; overflow:hidden; border-radius:4px; background:var(--inset) }
+.cal-bar span { background:var(--st); min-width:3px }
+.cal-bar span.st-queued { background:var(--idle) }
+.cal-exam-meta { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:8px 0 0; color:var(--ink2); font-size:12px }
+.cal-exam-meta strong { color:var(--ink) }
+.cal-flag { margin:8px 0 0; color:var(--bad); font-size:12px; font-weight:600 }
+.cal-exam-note { margin:6px 0 0; color:var(--muted); font-size:12px }
+
+/* do this now */
+.cal-now {
+  display:grid;
+  grid-template-columns:1fr auto;
+  gap:6px 18px;
+  align-items:center;
+  margin:4px 0 26px;
+  padding:16px 18px;
+  border:1px solid var(--line2);
+  border-left:5px solid var(--course,var(--accent));
+  border-radius:12px;
+  background:var(--raise);
+  box-shadow:0 2px 12px #1b28310f
+}
+.cal-now.empty { display:block }
+.cal-now.empty h3 { margin:0 0 4px; font-size:16px }
+.cal-now.empty p { margin:0; color:var(--ink2) }
+.cal-now-label { grid-column:1/-1; margin:0; color:var(--accent); font-size:12px; font-weight:600; }
+.cal-now-body { display:grid; gap:2px; min-width:0 }
+.cal-now-body .cal-title { font:600 20px/1.3 var(--serif) }
+.cal-now-body .cal-detail { font-size:14px }
+.cal-now-actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end }
+.cal-now-help { grid-column:1/-1; margin:2px 0 0; color:var(--muted); font-size:12px }
+
+/* shared block text */
+.cal-kind { color:var(--muted); font-size:11px; font-weight:600 }
+.cal-title { color:var(--ink); font-weight:600; overflow-wrap:anywhere }
+.cal-detail { color:var(--ink2); font-size:12px }
+.cal-detail.ids { font-variant-numeric:tabular-nums; letter-spacing:.01em }
+.cal-meta { color:var(--muted); font-size:12px }
+.cal-count { font-variant-numeric:tabular-nums }
+.cal-ids { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px }
+.cal-ids span { padding:1px 7px; border:1px solid var(--line); border-radius:999px; font-size:12px; font-variant-numeric:tabular-nums; color:var(--ink2) }
+.cal-ids .st-mastered { border-color:color-mix(in srgb,var(--ok) 50%,var(--line)); color:var(--ok) }
+
+/* day columns */
+.cal-section { margin:0 0 10px; font-size:15px }
+.cal-days {
+  display:grid;
+  grid-auto-flow:column;
+  grid-auto-columns:minmax(200px,1fr);
+  gap:8px;
+  overflow-x:auto;
+  padding:2px 2px 14px;
+  overscroll-behavior-x:contain
+}
+.cal-day {
+  height:100%;
+  padding:10px 9px 12px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface)
+}
+.cal-day.today { border-color:var(--accent); box-shadow:inset 0 3px 0 var(--accent) }
+.cal-day.exam-day { background:color-mix(in srgb,var(--bad) 4%,var(--surface)) }
+.cal-day header { display:flex; justify-content:space-between; align-items:center; gap:6px; padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid var(--line) }
+.cal-day h3 { margin:0; font-size:14px; white-space:nowrap }
+.cal-tag { margin-left:4px; padding:1px 6px; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-size:10px; vertical-align:2px }
+.cal-hours { padding:2px 8px; border:1px dashed var(--line2); border-radius:6px; background:none; color:var(--ink2); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap }
+.cal-hours small { color:var(--muted); font-size:10px }
+.cal-hours:hover { border-style:solid; border-color:var(--accent); color:var(--accent) }
+.cal-hours-form { display:flex; flex-wrap:wrap; align-items:center; gap:4px; justify-content:flex-end }
+.cal-hours-form input { width:62px; padding:3px 6px; font-size:13px }
+.cal-hours-form .primary { padding:4px 10px; min-height:0; font-size:12px }
+.cal-hours-form .text-button { font-size:12px }
+
+.cal-events { list-style:none; margin:0 0 8px; padding:0; display:grid; gap:5px }
+.cal-ev { display:grid; grid-template-columns:auto 1fr; gap:6px; align-items:baseline; font-size:12px; line-height:1.35 }
+.cal-ev-kind { padding:0 5px; border-radius:4px; border:1px solid var(--line2); color:var(--ink2); font-size:10px; font-weight:600 }
+.cal-ev.ev-exam .cal-ev-kind { border-color:var(--bad); background:var(--bad); color:#fff }
+.cal-ev.ev-deadline .cal-ev-kind { border-color:var(--warn); color:var(--warn) }
+.cal-ev strong { box-shadow:inset 0 -2px 0 var(--course) }
+.cal-ev small { display:block; color:var(--muted) }
+
+.cal-blocks { list-style:none; margin:0; padding:0; display:grid; gap:6px }
+.cal-block {
+  position:relative;
+  display:grid;
+  gap:1px;
+  width:100%;
+  padding:7px 9px 8px 11px;
+  border:1px solid var(--line);
+  border-left:4px solid var(--course);
+  border-radius:8px;
+  background:var(--raise);
+  color:inherit;
+  text-align:start;
+  font-size:13px;
+  line-height:1.35
+}
+.cal-block:hover { border-color:var(--line2); border-left-color:var(--course); background:var(--accent-soft) }
+.cal-block.k-review,.cal-block.k-warmup { background:color-mix(in srgb,var(--course) 7%,var(--raise)) }
+.cal-block.k-task { border-left-style:dashed }
+.cal-block.done { opacity:.62 }
+.cal-block.done .cal-title { text-decoration:line-through; text-decoration-thickness:1px }
+.cal-done { position:absolute; top:6px; right:8px; color:var(--ok); font-weight:700 }
+.cal-empty,.cal-free { margin:6px 0 0; color:var(--muted); font-size:12px }
+
+/* tasks */
+.cal-tasks { margin-top:18px; padding:14px 16px; border:1px solid var(--line); border-radius:10px; background:var(--surface) }
+.cal-tasks h3 { margin:0 0 8px; font-size:14px }
+.cal-tasks ul { list-style:none; margin:0; padding:0; display:grid; gap:6px }
+.cal-tasks label { display:flex; gap:9px; align-items:flex-start; font-size:13px; cursor:pointer }
+.cal-tasks input { margin-top:3px }
+.cal-tasks strong { box-shadow:inset 0 -2px 0 var(--course) }
+.cal-tasks small { display:block; color:var(--muted) }
+.cal-help { margin:10px 0 0; color:var(--muted); font-size:12px }
+
+@media (max-width:720px) {
+  .cal-now { grid-template-columns:1fr }
+  .cal-now-actions { justify-content:flex-start }
+  .cal-days { grid-auto-flow:row; grid-auto-columns:auto; overflow:visible }
+  .cal-exam h3 { font-size:17px }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .cal-block,.week-link,.cal-hours { transition:background-color .15s,border-color .15s }
+}
+
+/* ---------------------------------------------------------------- the design system pass (2026-11-13) */
+.cal-now-label { font-size:13px; letter-spacing:0; color:var(--ink) }
+.cal-kind { font-size:12px; letter-spacing:0 }
+.cal-ev-kind { font-size:11px }
+.cal-now { border-left:3px solid var(--ink); box-shadow:none }
+.cal-block { border-left:3px solid var(--line2) }
+.cal-block.k-review, .cal-block.k-warmup { background:var(--inset) }
+.cal-ev strong, .cal-tasks strong { box-shadow:none; font-weight:600 }
+.cal-day.exam-day { background:var(--surface) }
+.cal-day.exam-day header h3::after { content:" · exam"; color:var(--ink2); font-weight:400 }
+.cal-ev.ev-exam .cal-ev-kind { border-color:var(--ink); background:var(--ink); color:var(--surface) }
+.cal-ev.ev-deadline .cal-ev-kind { border-color:var(--ink2); color:var(--ink) }
+.cal-warnings { border-color:var(--line); border-left:3px solid var(--accent); background:var(--surface) }
+.cal-hook { grid-column:1/-1; margin:4px 0 0; padding:10px 12px; border-radius:8px; background:var(--inset); font-size:15px; line-height:22px }
+.cal-hook span { display:block; color:var(--ink2); font-size:12px; line-height:16px }
+.needs { color:var(--accent) }
+
+/* exam card */
+.cal-exam { display:grid; gap:10px; padding:16px 18px }
+.cal-exam-head h3 { margin:0; font:600 19px/26px var(--display) }
+.cal-exam-course { color:var(--ink2); font-weight:500 }
+.cal-exam-head p { margin:2px 0 0; color:var(--ink2); font-size:13px }
+.cal-exam-head strong { color:var(--ink); font-weight:600 }
+.cal-exam-meta { margin:0; color:var(--ink2); font-size:13px }
+.cal-pace { margin:0; color:var(--ink2); font-size:13px }
+.cal-pace.needs { color:var(--accent) }
+.cal-flag { margin:0; color:var(--accent); font-weight:500 }
+
+/* the mastery field: a skyline of concepts, one column per lecture */
+.field { display:flex; align-items:flex-end; gap:14px; min-height:96px; padding:6px 2px 2px; overflow-x:auto }
+.field-col { display:grid; justify-items:center; gap:7px; flex:none }
+.field-marks { display:flex; flex-direction:column-reverse; gap:6px }
+.mk { display:block; width:16px; height:16px; min-height:0; padding:0; border:0; border-radius:50%; background:none; cursor:pointer;
+      box-shadow:inset 0 0 0 1.5px var(--line2); transition:transform var(--t-state) var(--ease), box-shadow var(--t-state) var(--ease) }
+.mk:hover { transform:scale(1.25) }
+.mk.mk-mastered { background:var(--ink); box-shadow:none }
+.mk.mk-active { width:12px; height:12px; margin:2px; border-radius:2px; background:var(--ink2); box-shadow:none; transform:rotate(45deg) }
+.mk.mk-active:hover { transform:rotate(45deg) scale(1.25) }
+.mk.mk-shaky { box-shadow:inset 0 0 0 2px var(--accent); position:relative }
+.mk.mk-shaky::after { content:"!"; position:absolute; inset:0; display:grid; place-items:center; color:var(--accent); font:700 10px/1 var(--text) }
+.mk.today { outline:2px solid var(--accent); outline-offset:2px }
+.field-lec { min-height:0; padding:1px 4px; border:0; border-radius:4px; background:none; color:var(--ink2); font:500 12px/16px var(--text) }
+.field-lec:hover { color:var(--ink); background:var(--hover) }
+.field-col.complete .field-lec { color:var(--ink); font-weight:600 }
+.field-zoom h4 { margin:6px 0 6px; font:600 15px/22px var(--text) }
+.field-zoom ul { list-style:none; margin:0; padding:0; display:grid; gap:2px }
+.field-back { min-height:28px; padding:0 8px; font-size:12px }
+.field-row { display:grid; grid-template-columns:20px 3.2em minmax(0,1fr) auto; align-items:center; gap:8px; width:100%; min-height:34px;
+             padding:4px 6px; border:0; border-radius:6px; background:none; text-align:start; font:400 13px/18px var(--text) }
+.field-row:hover { background:var(--hover) }
+.field-row .mk { cursor:inherit }
+.field-id { font-variant-numeric:tabular-nums; color:var(--ink2) }
+.field-st { color:var(--ink2); font-size:12px }
+
+/* today ledger */
+.ledger { margin:0 0 18px }
+.ledger-line { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; width:100%; min-height:44px;
+               padding:8px 14px; border:1px solid var(--line); border-radius:10px; background:var(--surface); text-align:start; font:400 14px/20px var(--text) }
+.ledger-line strong { font-weight:600 }
+.ledger-streak { color:var(--ink2) }
+.ledger-strip { display:flex; align-items:flex-end; gap:6px; flex-wrap:wrap; padding:14px 14px 4px }
+.ledger-day { display:grid; justify-items:center; gap:3px; width:22px }
+.ledger-dots { min-height:12px; font-size:7px; line-height:6px; letter-spacing:-1px; color:var(--ink); writing-mode:vertical-rl }
+.ledger-bar { width:14px; min-height:2px; border-radius:3px 3px 0 0; background:var(--line2) }
+.ledger-day.today .ledger-bar { background:var(--accent) }
+.ledger-d { color:var(--ink2); font-size:11px }
+.ledger-key { flex-basis:100%; margin:6px 0 0; color:var(--ink2); font-size:12px }
+
+/* focus-strip goal gradient (session view) */
+.focus-gradient { display:inline-flex; align-items:center; gap:4px; margin-left:10px; color:var(--ink2); font-size:12px; white-space:nowrap }
+.focus-gradient .mk { width:10px; height:10px; cursor:default }
+.focus-gradient .mk:hover { transform:none }
+.cal-exam .cal-exam-meta { display:block }
+.mk.today { outline-width:1.5px; outline-offset:1.5px }
+
+/* habits: start times, wind-down, yesterday, sleep */
+.cal-start { display:block; width:100%; min-height:28px; margin:-2px 0 8px; padding:2px 6px; border:1px dashed var(--line2); border-radius:6px;
+             background:none; color:var(--ink2); font:400 12px/16px var(--text); text-align:start }
+.cal-start.set { border-style:solid; border-color:var(--line); color:var(--ink) }
+.cal-start:hover { border-color:var(--ink2); color:var(--ink) }
+.cal-start-form { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin:-2px 0 8px; font-size:12px }
+.cal-start-form input { width:7.5em; min-height:28px; font-size:13px }
+.cal-start-form .primary { min-height:28px; padding:0 10px; font-size:12px }
+.cal-plan, .cal-wind { grid-column:1/-1; margin:6px 0 0; font-size:14px; line-height:21px }
+.cal-wind { color:var(--accent) }
+.cal-sleep { margin:-2px 0 8px; color:var(--ink2); font-size:12px; line-height:17px }
+.cal-yesterday { margin:0 0 14px; padding:10px 14px; border:1px solid var(--line); border-radius:10px; background:var(--surface); font-size:14px; line-height:21px }
+.cal-habits { margin-top:14px; padding:12px 16px; border:1px solid var(--line); border-radius:10px; background:var(--surface) }
+.cal-habits summary { cursor:pointer; font:500 14px/20px var(--text) }
+.cal-habits form { display:grid; gap:6px; max-width:520px; margin-top:12px }
+.cal-habits label { margin-top:6px; font:500 13px/18px var(--text) }
+.cal-habits label small { display:block; color:var(--ink2); font-weight:400 }
+.cal-habits textarea { min-height:72px }

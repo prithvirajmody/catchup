@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Catch-up
+Comment=Local lecture catch-up tutor
+# Install: sed "s|@HOME@|$HOME|g" app/catchup.desktop > ~/.local/share/applications/catchup.desktop
+Exec=/usr/bin/python3 @HOME@/catchup/app/launch.py
+Icon=@HOME@/catchup/app/static/icon.svg
+Terminal=false
+Categories=Education;

@@ -1,0 +1,13 @@
+[Unit]
+Description=Catch-up local tutoring app
+
+[Service]
+Type=simple
+WorkingDirectory=%h/catchup
+ExecStart=/usr/bin/python3 %h/catchup/app/launch.py --serve
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

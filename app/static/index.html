@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f3ee">
+<title>Catch-up · Study workspace</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="/static/style.css?v=fb3e2e4cd5">
+<script src="/vendor/marked/marked.min.js" defer></script>
+<script src="/vendor/dompurify/purify.min.js" defer></script>
+<script src="/vendor/katex/katex.min.js" defer></script>
+<script src="/vendor/mathjs/math.js" defer></script>
+<script src="/vendor/mermaid/mermaid.min.js" defer></script>
+<script src="/static/plot.js" defer></script>
+<link rel="stylesheet" href="/static/prep.css?v=1">
+<script src="/static/prep.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/calendar.css?v=4">
+<script src="/static/calendar.js?v=4" defer></script>
+<script src="/static/focus.js?v=2" defer></script>
+<script src="/static/celebrate.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/celebrate.css?v=3">
+<script src="/static/app.js?v=ui1" defer></script>
+<link rel="stylesheet" href="/static/symbols.css?v=2">
+<script src="/static/symbols.js?v=2" defer></script>
+<link rel="stylesheet" href="/static/theme.css?v=2">
+</head>
+<body>
+<a class="skip" href="#view-heading">Skip to study workspace</a>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+<symbol id="i-attach" viewBox="0 0 24 24"><path d="m9 14 7-7a3 3 0 0 1 4 4L10 21a5 5 0 0 1-7-7L14 3a2 2 0 0 1 3 3L6 17"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8Zm0 0v5h5M8 12h8m-8 4h6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4m8-4v4"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14m0-9H3v16h16v-7"/></symbol>
+</defs></svg>
+
+<aside id="side" aria-label="Courses and sessions">
+  <div class="brand-row"><a href="#" class="brand"><svg aria-hidden="true"><use href="#i-book"/></svg>Catch-up<span class="brand-dot"></span></a></div>
+  <button id="btn-new" class="primary wide"><svg aria-hidden="true"><use href="#i-plus"/></svg>New study session</button>
+  <button id="btn-search" class="search-trigger"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Commands and search</span><kbd>⌘ K</kbd></button>
+  <a id="week-link" class="week-link" href="#calendar"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>This week</span><small>All courses, one plan</small></a>
+  <div class="side-section"><h2>My courses</h2><span id="course-count"></span></div>
+  <nav id="courses" aria-label="Courses"></nav>
+  <div class="side-section"><h2>Recent sessions</h2><button id="btn-history" class="text-button">All</button></div>
+  <nav id="sessions" aria-label="Recent sessions"></nav>
+  <div class="side-bottom"><span>One question at a time.</span><label class="theme-label"><span class="sr-only">Color theme</span><select id="theme"><option value="system">System theme</option><option value="light">Light theme</option><option value="dark">Dark theme</option></select></label></div>
+</aside>
+
+<main id="main">
+  <header id="bar">
+    <div class="bar-leading"><button id="btn-nav" class="icon mobile-only" aria-label="Open courses and sessions"><svg aria-hidden="true"><use href="#i-menu"/></svg></button><div class="bar-title"><p id="course-name">Your study workspace</p><h1 id="view-heading" tabindex="-1">Catch-up</h1></div></div>
+    <div class="bar-actions"><button id="btn-prep" class="prep-widget" hidden></button><span id="bar-engine" class="pill" hidden></span><button id="btn-wrap" class="ghost" hidden>Wrap up</button><button id="btn-options" class="icon" aria-label="Session options" hidden><svg aria-hidden="true"><use href="#i-more"/></svg></button></div>
+  </header>
+  <nav id="view-nav" aria-label="Study workspace" hidden>
+    <button data-view="session" aria-current="page">Session</button><button data-view="plan">Study plan</button><button data-view="prep" id="nav-prep" hidden>Exam prep</button><button data-view="progress">Progress</button><button data-view="materials">Materials</button><button data-view="saved">Saved<span id="saved-count"></span></button>
+  </nav>
+  <div id="focus-strip" hidden></div>
+  <section id="chat" aria-label="Study conversation" tabindex="-1"><div id="session-intro"></div><div id="msgs"></div><button id="btn-latest" class="ghost" hidden>Jump to latest ↓</button></section>
+  <section id="workspace" hidden aria-label="Course resources" tabindex="-1"></section>
+  <footer id="composer" hidden>
+    <div class="composer-inner">
+      <div class="study-tools"><button data-prompt="hint">Give me a hint</button><button data-prompt="smaller">Smaller step</button><button data-prompt="explain">Explain differently</button><button id="btn-modes">Study modes</button></div>
+      <div id="pending"></div><div id="status" hidden><span id="status-text" role="status"></span><span id="status-time" aria-hidden="true"></span></div>
+      <section id="symbol-panel" hidden></section>
+      <div id="composer-box">
+        <label for="input" class="sr-only">Your answer or question</label><textarea id="input" rows="2" placeholder="Think it through here. Plain math is fine: x^2, sqrt(3/L^3)…" aria-describedby="input-hint"></textarea>
+        <div class="composer-toolbar"><div class="composer-tools"><button id="btn-attach" class="text-button"><svg aria-hidden="true"><use href="#i-attach"/></svg><span>Attach work</span></button><input type="file" id="file" accept="image/*" multiple hidden><button id="btn-symbols" class="text-button sym-toggle" aria-expanded="false" aria-controls="symbol-panel" aria-keyshortcuts="Alt+M" title="Greek letters and math symbols"><span class="sym-glyph" aria-hidden="true">Ω</span><span>Symbols</span><kbd aria-hidden="true">Alt M</kbd></button></div><span id="draft-label"></span><button id="btn-send" class="primary">Send<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button id="btn-stop" class="danger" hidden>Stop response</button></div>
+      </div>
+      <div class="composer-note"><span id="input-hint">Enter to send · Shift + Enter for a new line</span></div>
+    </div>
+  </footer>
+</main>
+
+<dialog id="nav-dialog" aria-labelledby="nav-title"><div class="dialog-head"><h2 id="nav-title">Courses & sessions</h2><button class="icon" data-close aria-label="Close navigation"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="mobile-nav"></div></dialog>
+<dialog id="new-dialog" aria-labelledby="new-title"><form id="new-form"><div class="dialog-head"><h2 id="new-title">Start a study session</h2><button type="button" class="icon" data-close aria-label="Close new session"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><p class="subtle">Choose a course and tutor. Your existing sessions keep their own tutor.</p><label for="new-course">Course</label><select id="new-course" name="course" required></select><label for="new-engine">Tutor</label><select id="new-engine" name="engine"><option value="claude">Claude</option><option value="codex">Codex</option></select><label for="new-model">Model</label><select id="new-model" name="model"></select><p class="help">Starting opens an empty session. Your tutor responds when you send a message.</p><div id="new-error" class="form-error" role="alert"></div><div class="dialog-actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Start session</button></div></form></dialog>
+<dialog id="search-dialog" aria-labelledby="search-title"><div class="dialog-head"><h2 id="search-title">Commands and search</h2><button class="icon" data-close aria-label="Close search"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><label for="search-input" class="sr-only">Search courses and sessions</label><input id="search-input" type="search" placeholder="Type a command, course or session…" autocomplete="off"><div id="search-results"></div></dialog>
+<dialog id="modes-dialog" aria-labelledby="modes-title"><div class="dialog-head"><h2 id="modes-title">How do you want to study?</h2><button class="icon" data-close aria-label="Close study modes"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><p class="subtle">Choose a starting point, edit the request, then send it.</p><div id="study-modes"></div></dialog>
+<dialog id="options-dialog" aria-labelledby="options-title"><div class="dialog-head"><h2 id="options-title">Session options</h2><button class="icon" data-close aria-label="Close session options"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><p id="session-detail" class="subtle"></p><form id="rename-form"><label for="rename-input">Session name</label><input id="rename-input" maxlength="120" required><div id="rename-error" class="form-error" role="alert"></div><div class="dialog-actions"><button class="ghost" type="submit">Save name</button></div></form><button id="btn-export" class="menu-action"><svg aria-hidden="true"><use href="#i-file"/></svg><span>Export conversation as Markdown</span></button></dialog>
+<dialog id="lightbox" aria-labelledby="image-title"><div class="dialog-head"><h2 id="image-title">Source page</h2><div class="image-actions"><a id="image-original" class="ghost" target="_blank" rel="noopener" hidden>Open original PDF<svg aria-hidden="true"><use href="#i-out"/></svg></a><button id="btn-zoom" class="ghost" aria-pressed="false">Zoom in</button><button class="icon" data-close aria-label="Close image viewer"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div></div><div id="image-scroll"><img alt="" id="image-full"></div></dialog>
+<div id="notice" role="status"></div><div id="error-notice" role="alert"></div>
+</body>
+</html>

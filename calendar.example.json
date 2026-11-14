@@ -1,0 +1,41 @@
+{
+  "_help": "Copy to calendar.json. Hours are net study hours. 'days' overrides 'weekly_hours' for one date; tasks reserve time before their due date; 'start_times' are the times you commit to starting; 'habits' and 'bedtime' drive the focus checklist and wind-down.",
+  "minutes_per_concept": 20,
+  "recheck_minutes": 10,
+  "block_minutes": 90,
+  "review_hours": 2,
+  "warmup_hours": 1,
+  "horizon_days": 21,
+  "weekly_hours": {
+    "mon": 6,
+    "tue": 6,
+    "wed": 6,
+    "thu": 6,
+    "fri": 6,
+    "sat": 3,
+    "sun": 3
+  },
+  "days": {
+    "2030-01-12": 0
+  },
+  "tasks": [
+    {
+      "course": "phys-201",
+      "title": "Problem set 5",
+      "due": "2030-01-14",
+      "hours": 2
+    }
+  ],
+  "start_times": {
+    "2030-01-13": "09:00"
+  },
+  "bedtime": "23:30",
+  "habits": {
+    "treat": "",
+    "checklist": [
+      "Phone in another room, not just face down",
+      "Water within reach",
+      "Notes for this block open"
+    ]
+  }
+}

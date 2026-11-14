@@ -1,0 +1,48 @@
+/* Celebrations and the focus timer's surfaces (see celebrate.js, focus.js). Removable as one layer. */
+#celebrate {
+  position:fixed; right:24px; bottom:150px; z-index:40; width:min(360px, calc(100vw - 32px));
+  padding:14px 16px; border:1px solid var(--line2); border-left:3px solid var(--accent); border-radius:var(--r-block,10px);
+  background:var(--surface); box-shadow:var(--shadow)
+}
+#celebrate[hidden] { display:none }
+#celebrate p { margin:0 0 4px; color:var(--ink2); font-size:13px; line-height:19px }
+#celebrate .cel-title { color:var(--ink); font:600 15px/22px var(--display) }
+#celebrate.big .cel-title { font-size:19px; line-height:26px }
+#celebrate .cel-next { margin-top:8px; color:var(--ink) }
+.cel-actions { display:flex; gap:8px; margin-top:10px }
+.cel-close { position:absolute; top:6px; right:6px; min-height:28px; width:28px; padding:0; border:0; background:none; color:var(--ink2) }
+
+.cel-burst { position:fixed; z-index:41; pointer-events:none }
+.cel-burst span { position:absolute; left:0; top:0; color:var(--ink); font-size:13px; opacity:0; animation:cel-fly .8s var(--ease,ease-out) forwards }
+.cel-burst span.acc { color:var(--accent) }
+@keyframes cel-fly {
+  0% { opacity:1; transform:translate(0,0) scale(.6) }
+  70% { opacity:1 }
+  100% { opacity:0; transform:translate(var(--dx),var(--dy)) scale(1.1) }
+}
+.mk.pop { animation:mk-pop .7s var(--ease,ease-out) 1 }
+@keyframes mk-pop {
+  0% { transform:scale(.4) } 55% { transform:scale(1.7); box-shadow:0 0 0 6px var(--accent-soft) } 100% { transform:scale(1) }
+}
+@media (prefers-reduced-motion:reduce) { .mk.pop, .cel-burst span { animation:none } }
+
+/* focus timer */
+.focus-btn { font-variant-numeric:tabular-nums; white-space:nowrap }
+.focus-btn[aria-pressed="true"] { border-color:var(--ink); color:var(--ink) }
+#focus-dialog { max-width:440px; padding:22px 24px; border:1px solid var(--line); border-radius:var(--r-over,14px); background:var(--surface); color:var(--ink) }
+#focus-dialog::backdrop { background:var(--scrim) }
+#focus-dialog h2 { margin:0 0 8px; font:600 20px/28px var(--display) }
+#focus-dialog p { margin:0 0 16px; color:var(--ink2); font-size:15px; line-height:23px }
+
+/* palette commands */
+.cmd-list { display:grid; gap:2px; margin-bottom:10px }
+.cmd { display:flex; justify-content:space-between; width:100%; min-height:38px; padding:6px 10px; border:0; border-radius:6px; background:none;
+       text-align:start; font:500 14px/20px var(--text); color:var(--ink) }
+.cmd:hover, .cmd:focus-visible { background:var(--hover) }
+.cmd small { color:var(--ink2); font-weight:400 }
+#celebrate { top:84px; bottom:auto }
+
+.focus-check { list-style:none; margin:0 0 12px; padding:0; display:grid; gap:8px; font-size:15px }
+.focus-check label, .focus-skip { display:flex; gap:8px; align-items:center; cursor:pointer }
+.focus-treat { color:var(--ink) !important }
+.focus-skip { margin:0 0 16px; color:var(--ink2); font-size:13px }

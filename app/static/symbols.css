@@ -1,0 +1,207 @@
+/* Symbol panel and toggle for the composer (see symbols.js). Sits above the
+   composer box in normal flow, so it pushes the conversation up instead of
+   covering the draft. */
+.sym-toggle .sym-glyph {
+  font:15px/1 var(--serif);
+  width:14px;
+  text-align:center
+}
+
+.sym-toggle[aria-expanded="true"] {
+  color:var(--accent);
+  background:var(--accent-soft)
+}
+
+.sym-toggle kbd {
+  border:1px solid var(--line);
+  border-radius:4px;
+  padding:0 4px;
+  font:10px var(--sans);
+  color:var(--muted)
+}
+
+#symbol-panel {
+  margin-bottom:8px;
+  border:1px solid var(--line2);
+  border-radius:12px;
+  background:var(--raise);
+  overflow:hidden
+}
+
+.sym-head {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:6px 6px 6px 14px;
+  border-bottom:1px solid var(--line)
+}
+
+.sym-head h2 {
+  margin:0;
+  font-size:12px;
+  font-weight:600
+}
+
+.sym-hint {
+  flex:1;
+  min-width:0;
+  margin:0;
+  font-size:11px;
+  color:var(--ink2);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
+
+.sym-hint kbd {
+  font:11px var(--mono);
+  color:var(--ink);
+  background:var(--inset);
+  border-radius:4px;
+  padding:1px 4px
+}
+
+.sym-hint-glyph {
+  display:inline-block;
+  min-width:1.2em;
+  font:16px/1 var(--serif);
+  color:var(--accent);
+  vertical-align:-1px
+}
+
+.sym-close {
+  width:30px;
+  min-height:30px;
+  padding:6px
+}
+
+.sym-close svg {
+  width:15px;
+  height:15px
+}
+
+.sym-body {
+  max-height:min(212px,30dvh);
+  overflow-y:auto;
+  padding:8px 10px 10px 14px;
+  overscroll-behavior:contain
+}
+
+.sym-group {
+  display:grid;
+  grid-template-columns:8.5rem minmax(0,1fr);
+  gap:4px 12px;
+  align-items:start;
+  padding-block:4px
+}
+
+.sym-group + .sym-group {
+  border-top:1px solid var(--line)
+}
+
+.sym-group h3 {
+  margin:0;
+  padding-top:8px;
+  font-size:11px;
+  font-weight:500;
+  color:var(--ink2)
+}
+
+.sym-grid {
+  display:flex;
+  flex-wrap:wrap;
+  gap:2px
+}
+
+.sym {
+  min-width:32px;
+  height:32px;
+  padding:0 4px;
+  border:1px solid transparent;
+  border-radius:6px;
+  background:none;
+  font:17px/1 var(--serif);
+  color:var(--ink)
+}
+
+.sym:hover {
+  background:var(--accent-soft);
+  color:var(--accent)
+}
+
+.sym:focus-visible {
+  outline-offset:0;
+  background:var(--accent-soft)
+}
+
+.sym:active {
+  border-color:var(--accent)
+}
+
+@media(max-width:1100px) {
+  .sym-toggle kbd {
+    display:none
+  }
+}
+
+@media(max-width:800px) {
+  .sym-group {
+    grid-template-columns:1fr;
+    gap:2px
+  }
+
+  .sym-group h3 {
+    padding-top:4px
+  }
+
+  .sym-hint {
+    display:none
+  }
+
+  .sym-head h2 {
+    flex:1
+  }
+
+  .sym {
+    min-width:36px;
+    height:36px
+  }
+}
+
+/* ---- live shortcut suggestions (above the composer box) ---- */
+#sym-suggest {
+  margin-bottom:6px;
+  padding:4px;
+  border:1px solid var(--line2);
+  border-radius:var(--r-block,10px);
+  background:var(--raise)
+}
+.sug { display:flex; align-items:center; gap:12px; padding:5px 10px; border-radius:6px; cursor:pointer }
+.sug.on { background:var(--accent-soft) }
+.sug:hover { background:var(--hover,var(--inset)) }
+.sug-sym { min-width:28px; font:500 18px/24px var(--sans); text-align:center }
+.sug-names { flex:1; min-width:0; color:var(--ink2); font:13px/18px var(--mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.sug-mine { color:var(--accent); font-size:12px }
+.sug-help { margin:2px 10px 2px; color:var(--muted); font-size:12px }
+.sug-unknown { margin:4px 8px; font-size:13px; color:var(--ink2) }
+.sug-unknown kbd { font:13px var(--mono); color:var(--ink) }
+
+/* ---- his own shortcuts, at the top of the panel ---- */
+.sym-mine { padding:10px 14px 12px; border-bottom:1px solid var(--line) }
+.sym-mine h3 { margin:0 0 6px; font-size:12px; font-weight:600; color:var(--ink2) }
+.sym-mine-list { list-style:none; margin:0 0 8px; padding:0; display:flex; flex-wrap:wrap; gap:6px }
+.sym-mine-list li { display:inline-flex; align-items:center; gap:6px; padding:2px 4px 2px 2px; border:1px solid var(--line); border-radius:8px; font-size:13px }
+.sym-mine-list .sym-mine-empty { border:0; padding:0; color:var(--muted) }
+.sym-mine-use { min-height:28px; padding:0 8px; border:0; border-radius:6px; background:var(--inset); font:500 14px var(--sans) }
+.sym-mine-list kbd { font:12px var(--mono); color:var(--ink2) }
+.sym-mine-list small { color:var(--muted); font-size:11px }
+.sym-mine-del { min-height:24px; width:24px; padding:0; border:0; background:none; color:var(--muted) }
+.sym-mine-form { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13px; color:var(--ink2) }
+.sym-mine-form label { display:inline-flex; align-items:center; gap:4px }
+.sym-mine-form input { width:9em; min-height:32px; font:13px var(--mono) }
+.sym-slash { font:13px var(--mono); color:var(--ink) }
+.sym-mine-form .primary { min-height:32px; padding:0 12px; font-size:13px }
+.sym-mine-msg { font-size:12px; color:var(--ink2) }
+
+.sym-foot { padding:8px 14px 10px; border-top:1px solid var(--line) }
+.sym-preview:not(:empty) { margin-top:8px; padding:8px 10px; border-radius:8px; background:var(--inset) }

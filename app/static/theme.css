@@ -1,0 +1,69 @@
+/* Design-system layer, loaded after every other stylesheet. Six colours, one accent (indigo) for
+   "needs you" and the current selection; status by shape and words. Public Sans (OFL) is bundled.
+   The app's older token names are remapped onto these, so the other stylesheets need no rewrite. */
+
+@font-face { font-family:"Public Sans"; src:url("/static/fonts/PublicSans.ttf") format("truetype"); font-weight:100 900; font-display:swap }
+
+:root {
+  --ground:#F6F6F4; --surface:#FFFFFF; --ink:#1C1C1F; --graphite:#66666E; --hairline:#DADAD6; --indigo:#4A4DC9;
+  --hover:#EDEDEA; --code:#F1F1EF; --selected:#EDEDF8; --connection:#85858C; --scrim:rgb(28 28 31 / 0.24);
+  --display:"Public Sans",system-ui,sans-serif;
+  --text:"Public Sans",system-ui,sans-serif;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px;
+  --r-chip:6px; --r-block:10px; --r-over:14px;
+  --ease:cubic-bezier(.2,0,0,1); --t-state:140ms; --t-struct:240ms;
+}
+:root[data-theme="dark"] {
+  --ground:#141416; --surface:#1C1C20; --ink:#ECECEE; --graphite:#A2A2AA; --hairline:#35353D; --indigo:#A5A8FF;
+  --hover:#252529; --code:#252529; --selected:#292937; --connection:#85858E; --scrim:rgb(0 0 0 / 0.5);
+}
+@media (prefers-reduced-motion:reduce) { :root { --t-state:0ms; --t-struct:0ms } }
+
+/* ---- the app's names → the design system's ---- */
+:root, :root[data-theme="dark"] {
+  --bg:var(--ground); --raise:var(--surface); --inset:var(--code);
+  --line:var(--hairline); --line2:var(--connection);
+  --ink2:var(--graphite); --muted:var(--graphite);
+  --accent:var(--indigo); --accent-ink:var(--surface); --accent-soft:var(--selected);
+  --user:var(--code);
+  /* status: ink = done, graphite = in progress, indigo = needs you (shaky), hairline = not checked yet */
+  --ok:var(--ink); --prog:var(--graphite); --warn:var(--indigo); --idle:var(--hairline); --bad:var(--ink);
+  --p0:var(--connection); --p1:var(--connection); --p2:var(--connection); --p3:var(--connection); --p4:var(--connection);
+  --serif:var(--display); --sans:var(--text);
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --shadow:0 12px 40px rgb(0 0 0 / .14);
+  --side:232px;
+}
+:root[data-theme="dark"] { --shadow:0 12px 40px rgb(0 0 0 / .5) }
+
+body { font:400 14px/21px var(--text) }
+::selection { color:var(--surface); background:var(--indigo) }
+:focus-visible { outline:2px solid var(--indigo); outline-offset:2px }
+
+/* type roles: 24 page title · 19 section · 15 reading · 13 controls · 12 meta. One family; weight carries rank. */
+h1,h2,h3,#view-heading,.page-head h2,.prep-days { font-family:var(--display); letter-spacing:-0.015em }
+#view-heading { font-weight:600 }
+.page-head h2 { font-weight:600; font-size:24px; line-height:32px }
+.md, .msg .md { font-size:15px; line-height:24px }
+
+/* buttons: primary is ink, as in the design system; indigo stays for selection and needs-you */
+button.primary { background:var(--ink); border-color:var(--ink); color:var(--surface) }
+button.primary:hover { background:var(--graphite); border-color:var(--graphite) }
+button.primary:disabled { opacity:.5 }
+
+/* sidebar: text rows, current = hover tone */
+#side { background:var(--ground) }
+.course-link.on, .sess.on { background:var(--hover); border-color:transparent }
+.course-link:hover, .sess:hover { background:var(--hover) }
+
+/* calm the shell: no decorative shadows on resting surfaces */
+.course-link, .welcome-course, .page-head, .empty-panel { box-shadow:none }
+
+/* once-over: the engine is in Session options (⋯); the header keeps where-you-are, focus and Wrap up */
+#bar-engine { display:none !important }
+.composer-note { justify-content:flex-start }
+
+/* headings take focus only so screen readers land on them; no ring for that */
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline:none }
+.week-link.on, .week-link[aria-current="page"] { background:var(--selected); border-color:var(--indigo); color:var(--ink) }
+.week-link.on small { color:var(--graphite) }

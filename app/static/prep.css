@@ -1,0 +1,608 @@
+/* Exam prep view, header countdown widget and concept tooltip (see prep.js).
+   Status colours reuse the app's own tokens, so the sidebar course bars, the
+   study-plan chips and this view agree in both themes:
+   mastered = --ok, shaky = --warn, in progress = --prog, not checked = neutral,
+   exam = --bad. Status is never colour alone: every chip and segment also has an
+   icon (✓ ! ▸ ○) and a written label. */
+:root {
+  --st-mastered:var(--ok);
+  --st-shaky:var(--warn);
+  --st-active:var(--prog);
+  --st-queued:var(--line2);
+  --st-exam:var(--bad)
+}
+
+.st-mastered { --st:var(--st-mastered) }
+.st-shaky { --st:var(--st-shaky) }
+.st-active { --st:var(--st-active) }
+.st-queued { --st:var(--st-queued) }
+
+/* icon badge: solid status fill, glyph in the surface colour; "not checked" is a hollow ring */
+.pc-icon {
+  display:inline-grid;
+  place-items:center;
+  flex:none;
+  width:15px;
+  height:15px;
+  border-radius:50%;
+  background:var(--st);
+  color:var(--surface);
+  font:700 10px/1 var(--sans)
+}
+
+.st-queued .pc-icon {
+  background:none;
+  box-shadow:inset 0 0 0 1.5px var(--st-queued)
+}
+
+/* ---------------------------------------------------------------- header widget */
+.prep-widget {
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  min-height:36px;
+  padding:5px 12px;
+  border:1px solid var(--line2);
+  border-radius:8px;
+  background:var(--surface);
+  color:var(--ink2);
+  font-size:12px;
+  white-space:nowrap
+}
+
+.prep-widget:hover,.prep-widget[aria-current] {
+  border-color:var(--accent);
+  background:var(--accent-soft)
+}
+
+.pw-days strong {
+  font-size:15px;
+  font-weight:600;
+  color:var(--ink)
+}
+
+.pw-bar {
+  display:flex;
+  gap:1px;
+  width:72px;
+  height:6px;
+  border-radius:3px;
+  overflow:hidden;
+  background:var(--idle)
+}
+
+.pw-bar span { background:var(--st) }
+.pw-bar .st-queued { background:var(--idle) }
+
+.pw-tally {
+  font-variant-numeric:tabular-nums;
+  color:var(--muted)
+}
+
+/* ---------------------------------------------------------------- page */
+.page-inner:has(> .prep) { max-width:1280px }
+
+.prep { transition:opacity .15s }
+.prep.refreshing { opacity:.6 }   /* refetch keeps the frame: no skeleton, no jump */
+
+.prep-hero {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:40px;
+  align-items:end;
+  padding-bottom:28px;
+  margin-bottom:28px;
+  border-bottom:1px solid var(--line)
+}
+
+.prep-count {
+  display:flex;
+  align-items:flex-end;
+  gap:12px;
+  margin:0
+}
+
+.prep-days {
+  font:600 64px/.86 var(--sans);
+  letter-spacing:-2px;
+  color:var(--ink)
+}
+
+.prep-unit {
+  display:flex;
+  flex-direction:column;
+  font-size:15px;
+  font-weight:500;
+  color:var(--ink);
+  line-height:1.25
+}
+
+.prep-unit small {
+  font-size:12px;
+  font-weight:400;
+  color:var(--ink2)
+}
+
+.prep-overall-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:4px 16px;
+  margin:0 0 10px;
+  font-size:13px;
+  color:var(--ink2)
+}
+
+.prep-overall-head strong {
+  font-size:20px;
+  font-weight:600;
+  color:var(--ink);
+  margin-inline-end:2px
+}
+
+.prep-overall-head small {
+  font-size:11px;
+  color:var(--muted)
+}
+
+/* tall segmented bar: 28px, 4px corners, 2px surface gaps, counts printed where they fit */
+.prep-bar {
+  display:flex;
+  gap:2px;
+  height:28px
+}
+
+.prep-seg {
+  display:flex;
+  align-items:center;
+  min-width:6px;
+  padding-inline:8px;
+  border-radius:4px;
+  background:var(--st);
+  color:var(--surface);
+  font-size:11px;
+  font-weight:600;
+  white-space:nowrap;
+  cursor:default
+}
+
+.prep-seg.st-queued {
+  background:var(--idle);
+  color:var(--ink)
+}
+
+.prep-seg:hover { filter:brightness(1.08) }
+.prep-seg:focus-visible { outline-offset:2px }
+
+.prep-legend {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 20px;
+  margin:12px 0 0;
+  padding:0;
+  list-style:none;
+  font-size:12px;
+  color:var(--ink2)
+}
+
+.prep-legend li {
+  display:flex;
+  align-items:center;
+  gap:7px
+}
+
+/* ---------------------------------------------------------------- sections */
+.prep-section { margin-bottom:36px }
+
+.prep-section-head {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:4px 16px;
+  margin-bottom:12px
+}
+
+.prep-section-head h3 {
+  margin:0;
+  font:600 19px/1.3 var(--serif)
+}
+
+.prep-section-head .help { margin:0 }
+
+/* ---------------------------------------------------------------- day-by-day timeline */
+.prep-timeline {
+  display:grid;
+  grid-auto-flow:column;
+  grid-auto-columns:minmax(152px,1fr);
+  grid-template-rows:auto 1fr;
+  gap:0 6px;
+  overflow-x:auto;
+  padding:4px 4px 14px;
+  margin-inline:-4px;
+  scroll-padding-inline:4px;
+  overscroll-behavior-x:contain
+}
+
+.prep-col {
+  display:grid;
+  grid-row:span 2;
+  grid-template-rows:subgrid;   /* day headers line up even when their text wraps */
+  align-content:start;
+  min-width:0;
+  padding:10px 8px 12px;
+  border-radius:10px
+}
+
+.prep-col.today {
+  background:color-mix(in srgb,var(--accent) 8%,transparent);
+  box-shadow:inset 0 2px 0 var(--accent)
+}
+
+.prep-col.earlier { background:var(--inset) }
+
+.prep-col-head {
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  padding:0 2px 10px;
+  margin-bottom:10px;
+  border-bottom:1px solid var(--line);
+  border-radius:4px 4px 0 0;
+  min-width:0
+}
+
+.prep-col-head:focus-visible { outline-offset:2px }
+
+.prep-today {
+  align-self:flex-start;
+  padding:1px 7px;
+  border-radius:4px;
+  background:var(--accent);
+  color:var(--accent-ink);
+  font-size:10px;
+  font-weight:600
+}
+
+.prep-col-title {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:6px;
+  font-size:13px;
+  font-weight:600;
+  color:var(--ink)
+}
+
+.prep-tally {
+  font-size:11px;
+  font-weight:400;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap
+}
+
+.prep-tally.behind {
+  color:var(--bad);
+  font-weight:600
+}
+
+.prep-col-sub {
+  font-size:11px;
+  line-height:1.4;
+  color:var(--ink2)
+}
+
+.prep-col-sub em {
+  font-style:normal;
+  color:var(--muted)
+}
+
+.prep-col-practice {
+  font-size:10px;
+  line-height:1.4;
+  color:var(--muted)
+}
+
+.prep-col.past .prep-col-title,.prep-col.past .prep-col-sub { color:var(--muted) }
+.prep-col.past .prep-chip { filter:saturate(.5) }
+
+.prep-chips {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  margin:0;
+  padding:0;
+  list-style:none
+}
+
+.prep-empty {
+  margin:4px 2px;
+  font:italic 13px/1.5 var(--serif);
+  color:var(--muted)
+}
+
+.prep-exam-card {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  padding:14px 12px;
+  margin-bottom:8px;
+  border-radius:8px;
+  background:var(--st-exam);
+  color:var(--surface);
+  font-size:11px
+}
+
+.prep-exam-card strong {
+  font:600 17px/1.2 var(--serif)
+}
+
+/* ---------------------------------------------------------------- concept chips */
+.prep-chip {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  width:100%;
+  min-height:44px;
+  padding:6px 8px 7px 13px;
+  border:1px solid transparent;
+  border-radius:6px;
+  background:color-mix(in srgb,var(--st) 12%,var(--surface));
+  color:var(--ink);
+  text-align:start;
+  font-size:12px;
+  line-height:1.35
+}
+
+.prep-chip::before {   /* status bar on the leading edge */
+  content:"";
+  position:absolute;
+  inset-block:5px;
+  inset-inline-start:4px;
+  width:3px;
+  border-radius:2px;
+  background:var(--st)
+}
+
+.prep-chip.st-queued {
+  background:var(--surface);
+  border-color:var(--line)
+}
+
+.prep-chip.st-queued::before { background:var(--line) }
+
+.prep-chip:hover {
+  border-color:color-mix(in srgb,var(--st) 60%,transparent)
+}
+
+.prep-chip.st-queued:hover { border-color:var(--line2) }
+
+.prep-chip:focus-visible { outline-offset:2px }
+
+.pc-top {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:6px
+}
+
+.pc-id {
+  font-weight:600;
+  font-variant-numeric:tabular-nums
+}
+
+.pc-status {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font-size:10px;
+  color:var(--ink2);
+  white-space:nowrap
+}
+
+.pc-status .pc-icon {
+  width:13px;
+  height:13px;
+  font-size:9px
+}
+
+.pc-name {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+  font-size:11.5px;
+  color:var(--ink2)
+}
+
+/* ---------------------------------------------------------------- by lecture */
+.prep-lectures { border-top:1px solid var(--line) }
+
+.prep-lec {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+  gap:8px 20px;
+  align-items:center;
+  padding:10px 0;
+  border-bottom:1px solid var(--line)
+}
+
+.prep-lec-head {
+  display:grid;
+  grid-template-columns:40px minmax(0,1fr) auto;
+  gap:10px;
+  align-items:baseline;
+  padding:4px;
+  border-radius:4px;
+  font-size:13px
+}
+
+.pl-id {
+  font-weight:600;
+  font-variant-numeric:tabular-nums
+}
+
+.pl-name small {
+  display:block;
+  font-size:11px;
+  color:var(--muted)
+}
+
+.pl-tally {
+  font-size:11px;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums
+}
+
+.prep-mini {
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px
+}
+
+.prep-chip.mini {
+  flex-direction:row;
+  align-items:center;
+  gap:6px;
+  width:auto;
+  min-height:32px;
+  padding:4px 10px 4px 12px;
+  font-size:12px
+}
+
+.prep-chip.mini::before { inset-block:6px }
+
+/* ---------------------------------------------------------------- table view */
+.prep-table summary {
+  cursor:pointer;
+  font-size:12px;
+  color:var(--accent);
+  padding-block:8px
+}
+
+.prep-table table {
+  width:100%;
+  margin-top:12px;
+  border-collapse:collapse;
+  font-size:12px
+}
+
+.prep-table th,.prep-table td {
+  padding:7px 8px;
+  border-bottom:1px solid var(--line);
+  text-align:start;
+  vertical-align:top
+}
+
+.prep-table thead th {
+  font-weight:500;
+  color:var(--muted)
+}
+
+.prep-table tbody th { font-weight:400 }
+
+.pt-id {
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+  margin-inline-end:4px
+}
+
+.prep-table td .pc-icon {
+  margin-inline-end:6px;
+  vertical-align:-3px
+}
+
+/* ---------------------------------------------------------------- tooltip */
+#prep-tip {
+  position:fixed;
+  z-index:45;
+  width:max-content;
+  max-width:min(340px,calc(100vw - 16px));
+  padding:11px 13px;
+  border:1px solid var(--line2);
+  border-radius:8px;
+  background:var(--raise);
+  box-shadow:var(--shadow);
+  color:var(--ink2);
+  font-size:12px;
+  line-height:1.45;
+  pointer-events:none
+}
+
+.tip-status {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:13px;
+  color:var(--ink)
+}
+
+.tip-status strong { font-weight:600 }
+
+.tip-id {
+  margin-inline-start:auto;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums
+}
+
+.tip-title {
+  margin:7px 0 8px;
+  color:var(--ink);
+  font:14px/1.45 var(--serif)
+}
+
+.tip-meta {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:2px 10px;
+  margin:0
+}
+
+.tip-meta dt { color:var(--muted) }
+.tip-meta dd { margin:0 }
+
+div.tip-meta {
+  display:block;
+  margin-top:4px
+}
+
+.tip-hint {
+  margin:9px 0 0;
+  padding-top:8px;
+  border-top:1px solid var(--line);
+  font-size:11px;
+  color:var(--muted)
+}
+
+/* ---------------------------------------------------------------- responsive */
+@media(max-width:1100px) {
+  .pw-name { display:none }
+  .prep-hero { gap:28px }
+}
+
+@media(max-width:800px) {
+  .pw-bar,.pw-tally { display:none }
+  .prep-hero {
+    grid-template-columns:1fr;
+    gap:18px
+  }
+  .prep-days { font-size:52px }
+  .prep-lec { grid-template-columns:1fr }
+  .prep-timeline { grid-auto-columns:minmax(150px,72vw) }
+}
+
+@media(max-width:480px) {
+  .prep-widget { display:none }
+}
+
+@media(forced-colors:active) {
+  .prep-chip,.prep-seg,.prep-exam-card,.prep-widget { border:1px solid CanvasText }
+  .prep-col.today { outline:2px solid Highlight }
+  .pc-icon { border:1px solid CanvasText }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .prep { transition:none }
+}

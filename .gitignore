@@ -1,0 +1,15 @@
+# Personal data: never commit
+courses/
+calendar.json
+shortcuts.json
+CALENDAR.md
+app/sessions/
+app/cache/
+app/server.log
+
+# Environments and vendored packages
+.venv/
+app/node_modules/
+__pycache__/
+*.pyc
+.*.tmp
