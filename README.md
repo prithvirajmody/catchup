@@ -69,3 +69,7 @@ python3 -m unittest discover -s app/tests -v
 
 The server is a single standard-library Python file (`app/server.py`). The front end is plain JS and CSS in
 `app/static/`.
+
+## License
+
+MIT, see `LICENSE`. The bundled Public Sans font is under the SIL Open Font License (`app/static/fonts/OFL.txt`).
