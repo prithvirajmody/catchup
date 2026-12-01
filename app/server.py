@@ -2510,7 +2510,7 @@ class H(BaseHTTPRequestHandler):
         if m:
             return self._file(COURSES / m.group(1) / m.group(2), COURSES / m.group(1))
         if p == "/api/health":
-            return self._send(200, {"app": "catchup", "version": 1})
+            return self._send(200, {"app": "catchup", "version": 1, "lab": (ROOT / "lab" / "recorder.py").exists()})
         if p == "/api/courses":
             return self._send(200, courses())
         if p == "/api/profile":

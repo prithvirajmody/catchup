@@ -100,5 +100,7 @@
   window.labProbe = probe;  // for tests and a manual probe from the console
   setInterval(() => { if (canProbe()) probe(); }, 5000);
 
-  poll(); setInterval(poll, 15000);
+  // Only installs with the EEG lab (lab/recorder.py) poll it; elsewhere nothing listens on that port.
+  fetch("/api/health", { cache: "no-store" }).then(r => r.json())
+    .then(h => { if (h.lab || window.LAB_URL) { poll(); setInterval(poll, 15000); } }).catch(() => {});
 })();
