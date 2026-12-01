@@ -24,15 +24,36 @@ MAX_BYTES = 150 * 1024 * 1024
 LOW_TEXT = 60  # chars per page below this → probably scanned/handwritten
 
 
-def slug_for(course):
+def base_slug(course):
     code = course.get("course_code") or course["name"]
     parts = re.findall(r"[A-Za-z]+|\d+[A-Za-z]*", code)
     s = "-".join(parts[:2]).lower() if len(parts) >= 2 else re.sub(r"\W+", "-", code).strip("-").lower()
     return f"{s}-{course['id']}" if not s else s
 
 
+def slug_for(course):
+    """The course's folder name. Two courses whose codes start alike ("CHEM 2A" and "CHEM 2A LAB") would share a
+    folder; the one that isn't already there gets its Canvas id added."""
+    s = base_slug(course)
+    try:
+        owner = json.loads((COURSES / s / "course.json").read_text()).get("id")
+    except (OSError, ValueError):  # ok: no course there yet (or a damaged file a sync will rewrite)
+        owner = None
+    return s if owner in (None, course["id"]) else f"{s}-{course['id']}"
+
+
+def write_json(path, data):
+    """Atomic: a crash or full disk mid-write leaves the old file, never half of one."""
+    tmp = Path(path).with_name(f".{Path(path).name}.tmp")
+    tmp.write_text(json.dumps(data, indent=1))
+    tmp.replace(path)
+
+
 def safe(name):
-    return re.sub(r"[^\w.\- ]+", "_", name).strip().replace(" ", "_")[:120]
+    s = re.sub(r"[^\w.\- ]+", "_", name).strip().replace(" ", "_")[:120]
+    while len(s.encode("utf-8")) > 120:  # 120 bytes leaves room for the id prefix and extension on any file system
+        s = s[:-1]
+    return s
 
 
 def course_files(course):
@@ -145,6 +166,11 @@ def sync_course(course):
     cdir = COURSES / slug_for(course)
     (cdir / "files").mkdir(parents=True, exist_ok=True)
     (cdir / "text").mkdir(exist_ok=True)
+    dl_path = cdir / "downloads.json"
+    try:
+        downloaded = json.loads(dl_path.read_text()) if dl_path.exists() else {}
+    except (OSError, ValueError):  # ok: unknown download state means every file is re-checked
+        downloaded = {}
     state_path = cdir / "files.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     files = course_files(course)
@@ -171,6 +197,9 @@ def sync_course(course):
             continue
         if not local.exists():
             failed.append((name, "not downloaded yet (run tools/canvas_download.py in the browser)"))
+            continue
+        if downloaded.get(key) != f.get("updated_at"):  # the copy on disk is an older version: keep waiting for the new one
+            failed.append((name, "a newer version is on Canvas but hasn't downloaded yet"))
             continue
         pages, unit = extract(local)
         n_chars = sum(len(p.strip()) for p in pages)
@@ -201,8 +230,8 @@ def sync_course(course):
         p.write_text(f"# {pg['title']}\n\n- source: Canvas page {url}\n- updated: {pg.get('updated_at')}\n\n{text}\n")
         state[f"page:{url}"] = {"name": pg["title"], "local": None, "updated_at": pg.get("updated_at"), "page": True}
 
-    state_path.write_text(json.dumps(state, indent=1))
-    (cdir / "course.json").write_text(json.dumps({
+    write_json(state_path, state)
+    write_json(cdir / "course.json", {
         "id": course["id"], "name": course["name"], "course_code": course["course_code"],
         "term": course.get("term"), "slug": cdir.name,
         "modules": [{"position": m.get("position"), "name": m.get("name"),
@@ -210,7 +239,7 @@ def sync_course(course):
                                 "page_url": i.get("page_url"), "external_url": i.get("external_url")}
                                for i in (m.get("items") or [])]}
                     for m in (course["modules"] if isinstance(course["modules"], list) else [])],
-    }, indent=1))
+    })
     return cdir.name, new, skipped, failed
 
 

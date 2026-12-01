@@ -1,0 +1,4 @@
+# Optional: transcribing lecture recordings and grabbing frames from videos (tools/transcribe.py, tools/frames.py).
+# About 150 MB. Install once: uv pip install -p .venv -r requirements-recordings.txt
+faster-whisper==1.2.1
+av==18.1.0

@@ -8,6 +8,15 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def inside_courses(path, also=()):
+    """The tutor runs this script with arguments it chooses: keep it to the student's course files."""
+    p = Path(path).resolve()
+    roots = [(ROOT / "courses").resolve(), *[Path(x).resolve() for x in also]]
+    return any(p == r or r in p.parents for r in roots)
+
 
 def render(src, page, dpi=110, out=None):
     out = Path(out or Path(src).with_name(f"{Path(src).stem}_p{page}.png"))
@@ -25,4 +34,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if len(a) < 2:
         sys.exit(__doc__)
-    print(render(a[0], int(a[1]), int(a[2]) if len(a) > 2 else 110, a[3] if len(a) > 3 else None))
+    out = a[3] if len(a) > 3 else None
+    if not inside_courses(a[0]) or (out and not inside_courses(out, also=[ROOT / "app" / "cache"])):
+        sys.exit("pdfpage.py reads PDFs in courses/ and writes images in courses/ or the app's cache only")
+    print(render(a[0], int(a[1]), int(a[2]) if len(a) > 2 else 110, out))

@@ -82,10 +82,37 @@ function tex(m) {
 
 // The tutor's hidden score line (<!-- check: right -->, momentum.js) never shows, even half-streamed.
 const stripChecks = s => String(s ?? "").replace(/<!--\s*check\s*:[\s\S]*?-->/gi, "").replace(/<!--\s*(?:c(?:h(?:e(?:c(?:k[\s\S]*)?)?)?)?)?$/i, "");
+// Tutor replies and course files are partly untrusted (lecture text can carry hidden instructions), so what they
+// render can't phish or phone home: no forms, inputs, <style> or overlays, and images only from this app.
+// The page's Content-Security-Policy (server.py PAGE_CSP) is the second line of defence.
+const MD_PURIFY = { FORBID_TAGS: ["form", "input", "button", "textarea", "select", "option", "style", "link", "meta", "base",
+  "video", "audio", "source", "track", "iframe", "frame", "object", "embed", "dialog", "foreignObject"],
+  FORBID_ATTR: ["style", "srcset", "background", "poster", "formaction", "action", "ping", "autofocus"] };
+const SVG_PURIFY = { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ["style", "foreignObject", "a", "script"],
+  FORBID_ATTR: ["style"] };
+const localUrl = v => /^(\/(?!\/)|#|data:image\/|blob:)/i.test(String(v || "").trim());
+const isLink = node => node.nodeName.toLowerCase() === "a";
+DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
+  const name = data.attrName.toLowerCase();
+  if (!["src", "href", "xlink:href", "data", "poster"].includes(name)) return;
+  const v = String(data.attrValue || "").trim();
+  if (localUrl(v)) return;
+  if (isLink(node) && /^(https?:|mailto:)/i.test(v)) return;  // a link goes somewhere only if the student clicks it
+  data.keepAttr = false;
+});
+function stripExternal(root) {  // mermaid's own output isn't run through DOMPurify: drop remote references after rendering
+  root.querySelectorAll("*").forEach(n => {
+    for (const a of [...n.attributes]) {
+      const name = a.name.toLowerCase(), v = a.value;
+      if (["src", "href", "xlink:href"].includes(name) && !localUrl(v) && !(isLink(n) && /^https?:/i.test(v))) n.removeAttribute(a.name);
+      else if (/url\(\s*['"]?\s*(?!#|data:)[a-z][a-z0-9+.-]*:/i.test(v)) n.removeAttribute(a.name);
+    }
+  });
+}
 function renderMarkdown(el, src) {
   const [s1, blocks] = extractBlocks(stripChecks(src));
   const [s2, maths] = protectMath(s1);
-  let html = DOMPurify.sanitize(marked.parse(s2, { gfm: true, breaks: false }));
+  let html = DOMPurify.sanitize(marked.parse(s2, { gfm: true, breaks: false }), MD_PURIFY);
   html = html.replace(/<p>\s*@@M(\d+)@@\s*<\/p>/g, (_, i) => maths[+i].display ? tex(maths[+i]) : `<p>${tex(maths[+i])}</p>`)
              .replace(/@@M(\d+)@@/g, (_, i) => tex(maths[+i]));
   el.innerHTML = html;
@@ -109,7 +136,8 @@ function renderMarkdown(el, src) {
     if (source) { const a=document.createElement("a");a.href=source;a.textContent="Original PDF";cap.append(a); }
     fig.append(cap);
   });
-  $$("a", el).forEach(a => { a.target = "_blank"; a.rel = "noopener"; });
+  // setAttribute: an SVG <a>'s .target is read-only, and assigning it threw and stopped the whole session rendering.
+  $$("a", el).forEach(a => { a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener noreferrer"); });
 }
 
 // Interactive plots keep their DOM node (and its zoom, sliders and hover state) across the re-renders that
@@ -134,13 +162,13 @@ function renderBlock(div, b) {
   if (blockCache.has(key)) { div.innerHTML = blockCache.get(key); return; }
   try {
     if (b.lang === "svg") {
-      const clean = DOMPurify.sanitize(b.code, { USE_PROFILES: { svg: true, svgFilters: true } });
+      const clean = DOMPurify.sanitize(b.code, SVG_PURIFY);
       if (!clean.trim()) throw new Error("empty after sanitizing");
       div.innerHTML = clean; blockCache.set(key, clean);
     } else if (b.lang === "mermaid") {
       div.innerHTML = `<div class="drawing">drawing diagram…</div>`;
       mermaid.render("mmd" + (++mermaidSeq), b.code)
-        .then(({ svg }) => { blockCache.set(key, svg); div.innerHTML = svg; })
+        .then(({ svg }) => { div.innerHTML = svg; stripExternal(div); blockCache.set(key, div.innerHTML); })
         .catch(fail);
     }
   } catch (e) { fail(e); }
@@ -297,7 +325,7 @@ function renderWelcome() {
   el.innerHTML=`<h2>${state.current?"What are we working on?":"Ready when you are."}</h2><p>${state.current?"Choose a starting point below or write your own question. Your tutor will use your course notes and saved progress.":`Start a session for ${esc(c?.title)} or explore the study plan and materials first.`}</p><button class="primary" id="intro-start">${state.current?"Choose a study mode":"Start a study session"}</button>`;
   $("#intro-start").onclick=()=>state.current?openModes():openNew(state.course);
 }
-function renderMessages() {$("#msgs").replaceChildren();state.current?.messages.forEach((m,i)=>addMessage(m,i));renderWelcome();}
+function renderMessages() {$("#msgs").replaceChildren();state.current?.messages.forEach((m,i)=>{try{addMessage(m,i);}catch(e){console.warn("message",i,"failed to render",e);const d=document.createElement("article");d.className="msg tutor";d.textContent="This message couldn't be displayed.";$("#msgs").append(d);}});renderWelcome();}
 function uploadUrl(p) {return p.replace(/^courses\/([^/]+)\/uploads\//,"/uploads/$1/");}
 function addMessage(m,index,live=false) {
   const div=document.createElement("article");div.className="msg "+(m.role==="user"?"user":"tutor");div.id="message-"+index;div.dataset.index=index;

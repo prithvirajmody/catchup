@@ -14,6 +14,7 @@ uploads/, gets <file>.md beside it), one timestamped line per stretch of speech,
 Only one recording is transcribed at a time (memory); a second start waits its turn with a message.
 """
 import argparse
+import importlib.util
 import hashlib
 import tempfile
 import json
@@ -29,7 +30,8 @@ from winproc import hide_child_consoles  # noqa: E402
 hide_child_consoles()
 
 ROOT = Path(__file__).resolve().parent.parent
-STATE = Path(os.environ.get("CATCHUP_TRANSCRIBE_STATE") or Path(tempfile.gettempdir()) / "catchup-transcribe")
+# Job state lives in the app's own cache, not a shared temp folder another local account could plant symlinks in.
+STATE = Path(os.environ.get("CATCHUP_TRANSCRIBE_STATE") or ROOT / "app" / "cache" / "transcribe")
 DONE, STOPPED = "_Transcript complete", "_Transcription stopped"
 MODEL = "small.en"
 
@@ -199,6 +201,18 @@ def worker(src, out, prompt, model_name):
     out.write_text(text.replace("Status: in progress, started", "Status: finished; started", 1))
 
 
+RECORDINGS_MISSING = ("Recordings are an optional extra that isn't installed on this computer (about 150 MB). Tell the "
+                      "student, and that it's added by running this once in a terminal in the Catch-up folder: "
+                      "uv pip install -p .venv -r requirements-recordings.txt")
+
+
+def inside_courses(path, also=()):
+    """The tutor runs this script with arguments it chooses: keep it to the student's course files."""
+    p = Path(path).resolve()
+    roots = [(ROOT / "courses").resolve(), *[Path(x).resolve() for x in also]]
+    return any(p == r or r in p.parents for r in roots)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("src")
@@ -210,6 +224,10 @@ def main():
     ap.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
     src = Path(a.src)
+    if not inside_courses(src) or (a.out and not inside_courses(a.out)):
+        sys.exit("transcribe.py works only on files inside courses/")
+    if not a.status and src.exists() and importlib.util.find_spec("faster_whisper") is None:
+        sys.exit(RECORDINGS_MISSING)
     if not src.is_absolute():
         src = (Path.cwd() / src).resolve()
     out = Path(a.out).resolve() if a.out else out_for(src)

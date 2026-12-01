@@ -28,15 +28,18 @@ class Job:
         env = dict(os.environ, PYTHONUNBUFFERED="1", NO_COLOR="1")
         self.proc = subprocess.Popen([str(c) for c in cmd], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      stdin=subprocess.PIPE if stdin else subprocess.DEVNULL, text=True, bufsize=1,
+                                     encoding="utf-8", errors="replace",  # other programs' output isn't always UTF-8
                                      env=env, start_new_session=True)
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
-        for line in self.proc.stdout:
-            line = re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip())
-            if line:
-                self.lines = (self.lines + [line])[-300:]
-        self.rc = self.proc.wait()
+        try:
+            for line in self.proc.stdout:
+                line = re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip())
+                if line:
+                    self.lines = (self.lines + [line])[-300:]
+        finally:  # whatever happens reading, the job must end, or the page spins forever
+            self.rc = self.proc.wait()
 
     def state(self):
         text = "\n".join(self.lines)
@@ -50,8 +53,17 @@ class Job:
             self.proc.stdin.flush()
 
     def stop(self):
-        if self.rc is None:
-            self.proc.terminate()
+        """Stop the job and anything it started (the drafter's claude, the sign-in's browser helper)."""
+        if self.rc is not None:
+            return
+        if WIN:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+        else:
+            import signal
+            try:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+            except OSError:  # ok: already gone
+                pass
 
 
 def start_job(kind, cmd, stdin=False, exclusive=()):
@@ -177,11 +189,27 @@ def save_calendar(body):
             raise ValueError("Study hours must be numbers, like 2 or 1.5.")
         return int(h) if h.is_integer() else h
     wk, we = hours(body.get("weekday")), hours(body.get("weekend"))
-    cal = cli.load(cli.CALENDAR, {})
+    cal = {}
+    if cli.CALENDAR.exists():  # never replace a calendar we can't read: it holds the student's exams and tasks
+        try:
+            cal = json.loads(cli.CALENDAR.read_text(encoding="utf-8-sig"))
+        except (ValueError, OSError) as e:
+            raise ValueError(f"calendar.json has a mistake in it ({e}), so it wasn't changed. Fix it, or ask the tutor "
+                             f"to, then save again.")
+        if not isinstance(cal, dict):
+            raise ValueError("calendar.json isn't in the expected format, so it wasn't changed.")
+    old = cal.get("weekly_hours") if isinstance(cal.get("weekly_hours"), dict) else {}
     for k, v in (("minutes_per_concept", 20), ("recheck_minutes", 10), ("block_minutes", 90), ("review_hours", 2),
                  ("warmup_hours", 1), ("horizon_days", 21)):
         cal.setdefault(k, v)
-    cal["weekly_hours"] = {d: (wk if d in cli.DAYS[:5] else we) for d in cli.DAYS}
+    # The form shows Monday's and Saturday's hours. Days are only rewritten for the number the student changed, so
+    # different hours per day (set by hand or by the tutor) survive pressing Save.
+    week = dict(old)
+    if wk != old.get("mon", 2) or not old:
+        week.update({d: wk for d in cli.DAYS[:5]})
+    if we != old.get("sat", 3) or not old:
+        week.update({d: we for d in cli.DAYS[5:]})
+    cal["weekly_hours"] = {d: week.get(d, wk if d in cli.DAYS[:5] else we) for d in cli.DAYS}
     for k, v in (("days", {}), ("tasks", []), ("start_times", {})):
         cal.setdefault(k, v)
     cal.setdefault("habits", {"treat": "", "checklist": ["Phone in another room, not just face down",
@@ -230,7 +258,7 @@ def install_tutor(body):
     if WIN:
         return start_job("install-tutor", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
                                            "irm https://claude.ai/install.ps1 | iex"])
-    return start_job("install-tutor", ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"])
+    return start_job("install-tutor", ["bash", "-c", "set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash"])
 
 
 def get(p):

@@ -15,6 +15,7 @@ course folder: --out <dir>):
 Prints one line per file: its path and the /media/... address to embed it in the chat.
 """
 import argparse
+import importlib.util
 from pathlib import Path
 import sys
 
@@ -170,6 +171,18 @@ def overview(container, stream, start, end, folder, long):
         print(f"{', '.join(stamp(t, long) for t, _ in chunk)} → {report(path)}")
 
 
+RECORDINGS_MISSING = ("Recordings are an optional extra that isn't installed on this computer (about 150 MB). Tell the "
+                      "student, and that it's added by running this once in a terminal in the Catch-up folder: "
+                      "uv pip install -p .venv -r requirements-recordings.txt")
+
+
+def inside_courses(path, also=()):
+    """The tutor runs this script with arguments it chooses: keep it to the student's course files."""
+    p = Path(path).resolve()
+    roots = [(ROOT / "courses").resolve(), *[Path(x).resolve() for x in also]]
+    return any(p == r or r in p.parents for r in roots)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("src")
@@ -180,6 +193,10 @@ def main():
     ap.add_argument("--out")
     a = ap.parse_args()
     src = Path(a.src)
+    if not inside_courses(src) or (a.out and not inside_courses(a.out)):
+        sys.exit("frames.py works only on files inside courses/")
+    if src.exists() and importlib.util.find_spec("av") is None:
+        sys.exit(RECORDINGS_MISSING)
     if not src.is_absolute():
         src = (Path.cwd() / src).resolve()
     if not src.exists():

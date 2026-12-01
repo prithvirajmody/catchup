@@ -9,7 +9,13 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[2]
 PY = ROOT / ".venv" / "bin" / "python"
-TOOL = ROOT / "tools" / "frames.py"
+# The tool only works on files inside its install's courses/ folder, so it runs from a throwaway install.
+_INSTALL = Path(tempfile.mkdtemp(prefix="catchup-frames-"))
+(_INSTALL / "tools").mkdir()
+(_INSTALL / "courses").mkdir()
+for _n in ("frames.py", "winproc.py"):
+    (_INSTALL / "tools" / _n).write_bytes((ROOT / "tools" / _n).read_bytes())
+TOOL = _INSTALL / "tools" / "frames.py"
 
 MAKE = textwrap.dedent('''
     import sys, av, numpy as np
@@ -37,7 +43,7 @@ def have_av():
 class FramesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp())
+        cls.tmp = Path(tempfile.mkdtemp(dir=_INSTALL / "courses"))
         cls.course = cls.tmp / "courses" / "circ-101"
         (cls.course / "files").mkdir(parents=True)
         cls.video = cls.course / "files" / "99_Review.mp4"

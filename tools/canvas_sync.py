@@ -29,7 +29,9 @@ def signed_in_tab(wait):
 
 def list_courses(wait=300):
     """Active courses: [{id, name, course_code, term, current}] with current-term courses first."""
-    data = canvas.get("/api/v1/courses?enrollment_state=active&include[]=term&per_page=100", wait) or []
+    data = canvas.get("/api/v1/courses?enrollment_state=active&include[]=term&per_page=100", wait)
+    if data is None:
+        raise canvas.CanvasError("Canvas is signed out: sign in to Canvas first, then try again")
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     out = []
     for c in data:
@@ -78,8 +80,12 @@ def crawl(tid, ids, wait=300, attempts=3):
     listed = list(data["courses"])
     if out.exists():  # keep courses that weren't part of this crawl
         new = {c["id"]: c for c in data["courses"]}
-        data["courses"] = [new.pop(c["id"], c) for c in json.loads(out.read_text()).get("courses", [])] + list(new.values())
-    out.write_text(json.dumps(data, indent=1))
+        try:
+            before = json.loads(out.read_text()).get("courses", [])
+        except (OSError, ValueError, AttributeError):  # ok: a damaged manifest is rebuilt from this crawl
+            before = []
+        data["courses"] = [new.pop(c["id"], c) for c in before] + list(new.values())
+    sync.write_json(out, data)
     return data, listed
 
 
@@ -126,7 +132,7 @@ def download_one(tid, item):
     dl_path = Path(item["dl_state"])
     dl = json.loads(dl_path.read_text()) if dl_path.exists() else {}
     dl[str(item["id"])] = item["updated_at"]
-    dl_path.write_text(json.dumps(dl, indent=1))
+    sync.write_json(dl_path, dl)
     return {"ok": True}
 
 

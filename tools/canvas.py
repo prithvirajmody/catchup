@@ -167,6 +167,10 @@ def find_chrome():
 def need_canvas():
     if not CANVAS:
         raise CanvasError("no Canvas address set yet: run ./catchup setup (or set CATCHUP_CANVAS_URL)")
+    u = urllib.parse.urlsplit(CANVAS)
+    local = u.hostname in ("127.0.0.1", "localhost")  # a stand-in Canvas for tests
+    if u.scheme != "https" and not (u.scheme == "http" and local) or u.path not in ("", "/") or u.query:
+        raise CanvasError(f"the Canvas address {CANVAS!r} must be an https:// address like https://canvas.myschool.edu")
 
 
 def start_chrome():
@@ -298,7 +302,10 @@ _GET = r"""(async () => {
 def api_url(path):
     need_canvas()
     url = path if on_canvas(path) else CANVAS + "/" + path.lstrip("/")
-    if not urllib.parse.urlsplit(url).path.startswith("/api/v1/"):
+    raw = urllib.parse.urlsplit(url).path
+    if ".." in raw or "\\" in raw or re.search(r"%2e|%2f|%5c", raw, re.I):  # no climbing out of /api/v1/
+        raise CanvasError("Canvas API paths can't contain '..', backslashes or encoded slashes")
+    if not raw.startswith("/api/v1/"):
         raise CanvasError("only Canvas API paths (/api/v1/...) can be read")
     return url
 

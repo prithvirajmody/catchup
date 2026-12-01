@@ -29,7 +29,9 @@ else
 fi
 
 # An older Catch-up from this folder may still be running: stop it, so the new version starts at the end.
-pkill -f "$DIR/app/server.py" 2>/dev/null || true
+for pid in $(pgrep -f "$DIR/app/server.py" 2>/dev/null); do
+  case "$(ps -o comm= -p "$pid" 2>/dev/null)" in [Pp]ython*) kill "$pid" 2>/dev/null || true ;; esac
+done
 
 step "Setting up Python (this can take a minute)"
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"

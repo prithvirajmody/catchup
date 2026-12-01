@@ -12,7 +12,14 @@ import time
 import unittest
 from unittest.mock import patch
 
-TOOL = Path(__file__).resolve().parents[2] / "tools" / "transcribe.py"
+# The tool only works on files inside its install's courses/ folder, so it runs from a throwaway install.
+_REAL = Path(__file__).resolve().parents[2] / "tools"
+_INSTALL = Path(tempfile.mkdtemp(prefix="catchup-transcribe-"))
+(_INSTALL / "tools").mkdir()
+(_INSTALL / "courses").mkdir()
+for _n in ("transcribe.py", "winproc.py"):
+    (_INSTALL / "tools" / _n).write_bytes((_REAL / _n).read_bytes())
+TOOL = _INSTALL / "tools" / "transcribe.py"
 spec = importlib.util.spec_from_file_location("transcribe", TOOL)
 tr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tr)
@@ -37,7 +44,7 @@ FAKE = textwrap.dedent('''
 
 class TranscribeTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp(dir=_INSTALL / "courses"))
         self.course = self.tmp / "courses" / "circ-101"
         (self.course / "files").mkdir(parents=True)
         self.src = self.course / "files" / "123_Review.mp4"

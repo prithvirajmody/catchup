@@ -400,11 +400,28 @@ Write nothing outside courses/{slug}/. Don't ask questions; make reasonable choi
 how many lectures and concepts you queued."""
 
 
-def engine_cmd(engine, prompt):
-    if engine == "codex":
-        return resolve(["codex", "exec", "--sandbox", "workspace-write", "--skip-git-repo-check", prompt])
-    return resolve(["claude", "-p", prompt, "--permission-mode", "acceptEdits",
-                    "--allowedTools", "Read,Glob,Grep,Write,Edit", "--output-format", "text"])
+def drafter_settings(slug):
+    """Claude Code rules for drafting one course's roadmap: it reads the course and AGENTS.md, writes only that
+    course's folder, runs nothing. The drafter reads raw Canvas text, which can carry hidden instructions."""
+    cache = ROOT / "app" / "cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    path = cache / f"drafter-{slug}.json"
+    save(path, {"permissions": {"allow": [f"Edit(./courses/{slug}/**)"], "defaultMode": "dontAsk",
+                                "deny": [f"Edit(./{x})" for x in ("app/**", "tools/**", ".venv/**", ".claude/**",
+                                                                   "profile.json", "AGENTS.md", "CLAUDE.md")]}})
+    return path
+
+
+def engine_cmd(engine, prompt, slug):
+    """(command, working folder, stdin) for drafting one course's roadmap, confined to that course's folder.
+    The prompt goes on stdin: on Windows a command line to a .cmd shim passes through cmd.exe."""
+    if engine == "codex":  # Codex's sandbox can write anywhere under its working folder: work inside the course
+        here = prompt.replace(f"courses/{slug}/", "./").replace("AGENTS.md's", "../../AGENTS.md's")
+        return resolve(["codex", "exec", "--sandbox", "workspace-write", "--skip-git-repo-check", "-"]), COURSES / slug, here
+    return resolve(["claude", "-p", "--restricted", "--settings", str(drafter_settings(slug)),
+                    "--permission-mode", "dontAsk", "--tools", "Read,Glob,Grep,Edit,Write",
+                    "--disallowedTools", "Bash", "WebFetch", "WebSearch", "Agent", "mcp__*", "--strict-mcp-config",
+                    "--max-turns", "80", "--output-format", "text"]), ROOT, prompt  # claude -p reads stdin
 
 
 def step_roadmaps(auto=False, only=None):
@@ -426,8 +443,12 @@ def step_roadmaps(auto=False, only=None):
             continue
         print(f"   Working on {code}… (this runs {engine} in the background of this terminal)", flush=True)
         t0 = time.time()
-        r = subprocess.run(engine_cmd(engine, ROADMAP_PROMPT.format(slug=d.name, code=code)), cwd=ROOT,
-                           capture_output=True, text=True, timeout=1800)
+        cmd, here, prompt = engine_cmd(engine, ROADMAP_PROMPT.format(slug=d.name, code=code), d.name)
+        try:
+            r = subprocess.run(cmd, cwd=here, input=prompt, capture_output=True, text=True, timeout=1800)
+        except subprocess.TimeoutExpired:
+            print(f"   ✗ {code}: stopped after 30 minutes without finishing. Try again, or ask the tutor in the app.")
+            continue
         last = (r.stdout.strip().splitlines() or [""])[-1][:200]
         if (d / "roadmap.md").exists():
             mins = round((time.time() - t0) / 60)

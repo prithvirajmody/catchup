@@ -52,7 +52,8 @@ that later check. Record evidence in progress.md; never mark completion from tim
 **Fresh session shortcut.** If `courses/<course>/resume.md` exists, read it first and follow its
 "What to open" list instead of reading all of roadmap.md and progress.md. It names the exact next
 question. At every checkpoint (concept mastered, he leaves), overwrite its "Now" section, update
-roadmap/progress as usual, and re-run the course's progress-graphic script if resume.md names one.
+roadmap/progress as usual, and re-run the course's progress-graphic script if resume.md names one (it lives in
+`media/`; run it with `.venv/bin/python tools/figure.py courses/<c>/media/<script>.py`).
 
 When he says "catch me up on <course>", "next", or names a lecture:
 
@@ -329,7 +330,11 @@ The app renders Markdown, KaTeX, diagrams and images. Use them; a picture is oft
 - Concept maps and flows: ```mermaid. Hand-drawn physics sketches (spacetime diagrams, wells, vectors): ```svg with a viewBox,
   `stroke="currentColor"`, and no scripts.
 - Circuits and other drawings that aren't plots: write a schemdraw script to `courses/<c>/media/<name>.py` that saves
-  `<name>.svg` beside it, run it with `.venv/bin/python`, then embed `![caption](/media/<c>/<name>.svg)`.
+  `<name>.svg` beside it, run it with `.venv/bin/python tools/figure.py courses/<c>/media/<name>.py`, then embed
+  `![caption](/media/<c>/<name>.svg)`. Figure scripts can't use the network, start programs or write outside that
+  media folder, and you can't run other Python directly (no `python -c`): the app allows only its own tools. To crop a
+  lecture page inside a figure script, render it with `pypdfium2` (`pdfium.PdfDocument(path)[n].render(scale=2).to_pil()`),
+  not `pdftoppm`.
 - Lecture pages: `![L12 p.3](/page/<course>/<fileid>/<page>)`, where fileid is the numeric prefix of the file name
   in `files/`. Show the page when you refer to the instructor's figure, notation or example.
 - Photos of his work arrive as `[attached image: path]`. Open the image and respond to his actual steps.

@@ -16,6 +16,10 @@ __pycache__/
 *.pyc
 .*.tmp
 
+# Written by the app as you use it
+APP_REQUESTS.md
+sprint/
+
 # Made on each computer by the installer
 Catch-up.lnk
 app/static/icon.ico

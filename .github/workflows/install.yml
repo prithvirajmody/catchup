@@ -156,6 +156,7 @@ jobs:
   # README that drifts from reality (DOCER: 28.9% of top repos' docs reference code that no longer exists).
   one-liner:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: install  # after the main jobs: free accounts get few concurrent macOS runners, and this one starved twice
     name: README install line ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
