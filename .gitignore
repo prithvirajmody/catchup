@@ -15,3 +15,7 @@ app/node_modules/
 __pycache__/
 *.pyc
 .*.tmp
+
+# Made on each computer by the installer
+Catch-up.lnk
+app/static/icon.ico

@@ -33,6 +33,18 @@ jobs:
           CATCHUP_DIR: ${{ runner.temp }}/Catch-up
         run: bash install.sh
 
+      - name: Catch-up shortcuts exist (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $want = @((Join-Path $env:RUNNER_TEMP 'Catch-up\Catch-up.lnk'),
+                    (Join-Path ([Environment]::GetFolderPath('Programs')) 'Catch-up.lnk'),
+                    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Catch-up.lnk'))
+          foreach ($p in $want) { if (-not (Test-Path $p)) { throw "missing $p" }; Write-Host "found $p" }
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($want[0])
+          Write-Host "target: $($s.TargetPath) $($s.Arguments)"
+          if (-not (Test-Path $s.TargetPath)) { throw "shortcut target missing" }
+
       - name: Unit tests in the installed copy
         shell: bash
         working-directory: ${{ runner.temp }}/Catch-up

@@ -474,7 +474,7 @@ WantedBy=default.target
 
 WIN_SHORTCUTS = r"""
 $shell = New-Object -ComObject WScript.Shell
-foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
+foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'), $env:CATCHUP_ROOT)) {
   if (-not $dir) { continue }
   $s = $shell.CreateShortcut((Join-Path $dir 'Catch-up.lnk'))
   $s.TargetPath = $env:CATCHUP_PYW
@@ -520,7 +520,7 @@ def make_launchers():
         if r.returncode:
             print(f"   ✗ Couldn't add the shortcuts: {(r.stderr or r.stdout).strip()[-300:]}")
             return
-        print("   ✓ Added Catch-up to your Start menu and Desktop")
+        print("   ✓ Added Catch-up to your Start menu, your Desktop and the Catch-up folder")
         return
     if MAC:
         app = Path.home() / "Applications/Catch-up.app/Contents"

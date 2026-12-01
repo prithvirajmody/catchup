@@ -43,7 +43,8 @@ When it's done, Catch-up opens in your browser, and you can close the window. Th
 5. **Pick your courses.** Catch-up downloads their notes and reads them.
 6. **Study plans.** Your tutor turns each course's notes into a list of small ideas, in order.
 
-Next time, open **Catch-up** from your Start menu, Applications folder, app menu or Desktop. When new lectures are posted,
+Next time, open **Catch-up** from your Start menu, Applications folder, app menu or Desktop. On Windows there's
+also a **Catch-up** shortcut inside the Catch-up folder (in your user folder); double-click it. When new lectures are posted,
 click **Setup & new notes** at the bottom of the sidebar and press **Download new notes**.
 
 To update Catch-up, run the same install line again. Your profile, courses and chats are kept.
