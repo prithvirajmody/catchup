@@ -33,8 +33,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
         run: |
-          Set-ExecutionPolicy -Scope LocalMachine Restricted -Force
-          Set-ExecutionPolicy -Scope CurrentUser Undefined -Force
+          # This step's own -ExecutionPolicy Bypass outranks the new setting, which PowerShell reports as an error.
+          try { Set-ExecutionPolicy -Scope LocalMachine Restricted -Force -ErrorAction Stop } catch { "note: $($_.Exception.Message)" }
+          try { Set-ExecutionPolicy -Scope CurrentUser Undefined -Force -ErrorAction Stop } catch { "note: $($_.Exception.Message)" }
           Get-ExecutionPolicy -List
 
       - name: Install (Windows, as a student would)
@@ -44,6 +45,7 @@ jobs:
           CATCHUP_DIR: ${{ runner.temp }}\Catch-up
         run: |
           "Execution policy: $(Get-ExecutionPolicy)"
+          if ((Get-ExecutionPolicy) -ne 'Restricted') { throw "expected the Restricted policy of a new PC" }
           Get-Content -Raw .\install.ps1 | Invoke-Expression
 
       - name: Install (macOS and Linux)
@@ -129,7 +131,9 @@ jobs:
       - name: Restricted PowerShell policy like a new PC (Windows)
         if: runner.os == 'Windows'
         shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
-        run: Set-ExecutionPolicy -Scope LocalMachine Restricted -Force; Set-ExecutionPolicy -Scope CurrentUser Undefined -Force
+        run: |
+          try { Set-ExecutionPolicy -Scope LocalMachine Restricted -Force -ErrorAction Stop } catch { "note: $($_.Exception.Message)" }
+          try { Set-ExecutionPolicy -Scope CurrentUser Undefined -Force -ErrorAction Stop } catch { "note: $($_.Exception.Message)" }
       - name: Paste the install line (Windows PowerShell)
         if: runner.os == 'Windows'
         shell: powershell -NoProfile -Command "Invoke-Expression ([IO.File]::ReadAllText('{0}'))"
