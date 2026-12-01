@@ -27,7 +27,7 @@ function isDone(step) {
     tutor: !!tutor?.signed_in,
     about: !!(st.profile.name && st.profile.canvas_url),
     time: st.calendar.exists,
-    canvas: !!canvas?.signed_in,
+    canvas: !!canvas?.signed_in || st.courses.length > 0,  // signed in once is enough; the window needn't stay open
     courses: st.courses.length > 0,
     plans: st.courses.length > 0 && st.courses.every(c => c.roadmap),
     done: false,
