@@ -19,6 +19,10 @@ import argparse, json, os, platform, re, shutil, subprocess, sys, time, urllib.e
 import webbrowser
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from winproc import hide_child_consoles  # noqa: E402
+hide_child_consoles()
+
 WIN = os.name == "nt"
 if WIN and __name__ == "__main__" and not sys.flags.utf8_mode:  # ✓ and accents in a Windows console and in files
     sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.argv]))
@@ -623,7 +627,7 @@ def cmd_status(_a):
         user = None
         try:
             user = canvas.chrome_up() and canvas.ensure_login(0, show=False)[1]
-        except canvas.CanvasError:
+        except canvas.CanvasError:  # ok: status then reports Canvas as signed out
             pass
         print(f"Canvas:    {'signed in as ' + user['name'] if user else 'signed out (./catchup signin)'}")
     for d in sorted(COURSES.glob("*/")):

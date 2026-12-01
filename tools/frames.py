@@ -18,6 +18,11 @@ import argparse
 from pathlib import Path
 import sys
 
+import os  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from winproc import hide_child_consoles  # noqa: E402
+hide_child_consoles()
+
 ROOT = Path(__file__).resolve().parent.parent
 FULL_W, THUMB_W, COLS, ROWS = 1600, 400, 4, 3
 PER_SHEET, MAX_SHEETS = COLS * ROWS, 4

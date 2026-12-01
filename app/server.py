@@ -94,7 +94,7 @@ def learning_engine(prompt, engine, research=False, schema=None):
     for line in result.stdout.splitlines():
         try:
             event = json.loads(line)
-        except ValueError:
+        except ValueError:  # ok: claude prints non-JSON lines between events
             continue
         item = event.get("item") or {}
         if event.get("type") == "item.completed" and item.get("type") == "agent_message":
@@ -185,7 +185,7 @@ def list_sessions():
     for p in SESSIONS.glob("*.json"):
         try:
             s = json.loads(p.read_text())
-        except Exception:
+        except (ValueError, OSError):  # ok: an unreadable session file is skipped, the rest still list
             continue
         out.append({k: s.get(k) for k in ("id", "title", "course", "engine", "model", "updated", "created", "next_question", "teaser")}
                    | {"turns": sum(1 for m in s.get("messages", []) if m["role"] == "user")})
@@ -273,7 +273,7 @@ def _infer_year(month, day, today=None):
     for y in (today.year - 1, today.year, today.year + 1):
         try:
             d = date(y, month, day)
-        except ValueError:
+        except ValueError:  # ok: Feb 29 and similar don't exist every year
             continue
         if best is None or abs((d - today).days) < abs((best - today).days):
             best = d
@@ -860,7 +860,7 @@ def _break_alert(title, body):
                 ["pw-play", BREAK_SOUND]):
         try:
             subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        except OSError:
+        except OSError:  # ok: the alert tool isn't installed on this OS
             pass
 
 
@@ -869,7 +869,7 @@ def _break_log(rec):
         SPRINT.mkdir(exist_ok=True)
         with open(SPRINT / "breaks.jsonl", "a") as f:
             f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **rec}) + "\n")
-    except OSError:
+    except OSError:  # ok: the breaks log is best-effort; a full disk mustn't break the timer
         pass
 
 
@@ -1070,7 +1070,7 @@ def study_ledger(today, log, span=14, cfg=None):
     for p in SESSIONS.glob("*.json"):
         try:
             msgs = json.loads(p.read_text()).get("messages", [])
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, OSError):  # ok: skip unreadable session files
             continue
         ts = sorted(float(m["ts"]) for m in msgs if m.get("ts"))
         for a, b in zip(ts, ts[1:]):
@@ -1253,7 +1253,7 @@ def symbol_usage(symbols, now=None):
     for p in SESSIONS.glob("*.json"):
         try:
             sess = json.loads(p.read_text())
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, OSError):  # ok: skip unreadable session files
             continue
         course = sess.get("course") or ""
         for m in sess.get("messages", []):
@@ -2363,7 +2363,7 @@ def run_claude(sess, prompt, emit):
     for line in proc.stdout:
         try:
             ev = json.loads(line)
-        except json.JSONDecodeError:
+        except json.JSONDecodeError:  # ok: non-JSON lines between stream events
             continue
         t = ev.get("type")
         if t == "stream_event":
@@ -2411,7 +2411,7 @@ def run_codex(sess, prompt, images, emit):
     for line in proc.stdout:
         try:
             ev = json.loads(line)
-        except json.JSONDecodeError:
+        except json.JSONDecodeError:  # ok: non-JSON lines between stream events
             continue
         t = ev.get("type")
         if t == "thread.started":
@@ -2471,6 +2471,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store" if ctype in ("application/json", "text/html") else "max-age=3600")
+        self.send_header("X-Content-Type-Options", "nosniff")  # never let a browser re-guess a type (Windows registry)
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -2495,7 +2496,23 @@ class H(BaseHTTPRequestHandler):
         o = self.headers.get("Origin")
         return o is None or o in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}")
 
+    def _local_ok(self, method):
+        """Only this machine's browser tab may use the app; web pages elsewhere must not reach it.
+        - Host: DNS rebinding makes a page on evil.example talk to 127.0.0.1 with Host: evil.example. Refuse that.
+        - Sec-Fetch-Site: a page on another site (or another localhost port) firing requests at us, e.g. <img src>
+          to an API with side effects. Following a link to the app's own pages is fine: they hold no data."""
+        headers = getattr(self, "headers", None) or {}  # unit tests build handlers without a request
+        host = (headers.get("Host") or "").lower()
+        if host and host not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}", f"[::1]:{PORT}"):
+            return False
+        if headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+            page = urlparse(self.path).path in ("/", "/index.html", "/setup", "/setup/")
+            return method == "GET" and page and headers.get("Sec-Fetch-Mode") == "navigate"
+        return True
+
     def do_GET(self):
+        if not self._local_ok("GET"):
+            return self._send(403, {"error": "not allowed from this site"})
         u = urlparse(self.path)
         p = unquote(u.path)
         if p in ("/", "/index.html"):
@@ -2598,7 +2615,7 @@ class H(BaseHTTPRequestHandler):
         return self._send(code, out)
 
     def do_POST(self):
-        if not self._origin_ok():
+        if not self._origin_ok() or not self._local_ok("POST"):
             return self._send(403, {"error": "bad origin"})
         p = urlparse(self.path).path
         if p.startswith("/api/setup/"):

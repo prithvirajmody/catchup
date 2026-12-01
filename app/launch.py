@@ -107,12 +107,12 @@ def launch(open_browser=True):
             try:
                 subprocess.run(["osascript", "-e", f"display alert \"Catch-up could not start\" message {json.dumps(message)}"],
                                timeout=300, check=False)
-            except subprocess.SubprocessError:
+            except subprocess.SubprocessError:  # ok: the error was already printed; the dialog is a courtesy
                 pass
         elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
             try:
                 subprocess.run(["notify-send", "Catch-up could not start", message], timeout=5)
-            except (OSError, subprocess.SubprocessError):
+            except (OSError, subprocess.SubprocessError):  # ok: the error was already printed; the notification is a courtesy
                 pass
         return 1
     return 0

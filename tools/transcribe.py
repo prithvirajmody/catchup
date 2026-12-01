@@ -24,6 +24,10 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from winproc import hide_child_consoles  # noqa: E402
+hide_child_consoles()
+
 ROOT = Path(__file__).resolve().parent.parent
 STATE = Path(os.environ.get("CATCHUP_TRANSCRIBE_STATE") or Path(tempfile.gettempdir()) / "catchup-transcribe")
 DONE, STOPPED = "_Transcript complete", "_Transcription stopped"
@@ -82,7 +86,7 @@ def running():
     for p in STATE.glob("*.json"):
         try:
             job = json.loads(p.read_text())
-        except (OSError, ValueError):
+        except (OSError, ValueError):  # ok: a half-written job file is skipped; its worker rewrites it
             continue
         if alive(job["pid"]):
             found.append((job["pid"], Path(job["out"])))

@@ -18,6 +18,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sync import extract, extract_pdf, extract_pptx  # noqa: E402  (same extractors as the Canvas sync)
 
+import os  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from winproc import hide_child_consoles  # noqa: E402
+hide_child_consoles()
+
 TEXT_EXT = {".txt", ".md", ".csv", ".tsv", ".json", ".tex", ".py", ".m", ".c", ".cc", ".cpp", ".h", ".hpp", ".java",
             ".js", ".ts", ".html", ".css", ".r", ".sql", ".yaml", ".yml", ".v", ".sv", ".vhd", ".asm", ".sh"}
 WORD_VIA_OFFICE = {".doc", ".odt", ".rtf", ".wpd", ".pages"}
@@ -102,7 +107,7 @@ def to_jpeg(path):
         with Image.open(path) as im:
             im.convert("RGB").save(out, "JPEG", quality=90)
         return out
-    except Exception:
+    except Exception:  # ok: Pillow can't read it; the caller falls back to other converters
         pass
     if shutil.which("ffmpeg"):
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path), "-frames:v", "1", str(out)],

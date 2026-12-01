@@ -1,0 +1,2 @@
+# LF everywhere, including Windows checkouts: shell scripts and byte-for-byte CI checks need it
+* text=auto eol=lf

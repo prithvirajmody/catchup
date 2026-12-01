@@ -99,7 +99,7 @@ def download(tid, items, say=print, wait=300):
             ok += 1
     try:
         canvas.evaluate(tid, "window.__dl = null; 0")
-    except canvas.CanvasError:
+    except canvas.CanvasError:  # ok: freeing the page's download buffer is cleanup only
         pass
     return ok, bad
 

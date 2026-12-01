@@ -2,10 +2,11 @@
 
     <install dir>/.venv/.../python -X utf8 .github/ci/visual.py <install dir> <screenshot dir>
 
-Uses the stand-in Canvas from e2e.py. The browser is Chrome (or Edge with E2E_BROWSER=msedge) driven by Playwright.
-Fails if any page renders without its stylesheet, logs a script error, or a step doesn't reach its done state.
+Uses the stand-in Canvas from e2e.py. The browser is Chrome, Edge (E2E_BROWSER=msedge) or Safari's engine
+(E2E_BROWSER=webkit) driven by Playwright. Fails if any page renders without its stylesheet, logs a script error,
+has serious or critical accessibility violations (axe-core, WCAG 2 A/AA), or a step doesn't reach its done state.
 """
-import os, subprocess, sys, time
+import base64, hashlib, io, json, os, subprocess, sys, tarfile, time, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -16,6 +17,34 @@ SHOTS = Path(sys.argv[2]).resolve()
 SHOTS.mkdir(parents=True, exist_ok=True)
 CHANNEL = os.environ.get("E2E_BROWSER", "chrome")
 problems = []
+AXE = ("https://registry.npmjs.org/axe-core/-/axe-core-4.14.1.tgz",
+       "sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==")
+
+
+def axe_source():
+    """axe-core, pinned by version and checksum, read straight from its npm tarball."""
+    data = urllib.request.urlopen(AXE[0], timeout=60).read()
+    algo, want = AXE[1].split("-", 1)
+    if base64.b64encode(hashlib.new(algo, data).digest()).decode() != want:
+        raise SystemExit("axe-core download doesn't match its pinned checksum")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
+        return t.extractfile("package/axe.min.js").read().decode()
+
+
+AXE_JS = axe_source()
+seen_rules = set()
+
+
+def accessibility(pg, name):
+    pg.add_script_tag(content=AXE_JS)
+    res = pg.evaluate("""() => axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa']}})
+        .then(r => r.violations.map(v => ({id: v.id, impact: v.impact, help: v.help, n: v.nodes.length,
+                                           where: v.nodes.slice(0, 2).map(n => n.target.join(' '))})))""")
+    e2e.log(f"axe {name}: " + (", ".join(f"{v['id']}({v['impact']})" for v in res) or "no violations"))
+    for v in res:
+        if v["impact"] in ("serious", "critical") and (v["id"], name) not in seen_rules:
+            seen_rules.add((v["id"], name))
+            problems.append(f"{name}: accessibility {v['impact']} {v['id']} ({v['help']}) x{v['n']} at {v['where']}")
 
 
 def snap(pg, name):
@@ -24,6 +53,7 @@ def snap(pg, name):
     styled = pg.evaluate("getComputedStyle(document.body).fontFamily")
     if "Public Sans" not in styled and "system-ui" not in styled:
         problems.append(f"{name}: page isn't styled (body font {styled!r})")
+    accessibility(pg, name)
     e2e.log(f"shot {name}")
 
 
@@ -39,7 +69,7 @@ def main():
     subprocess.run([sys.executable, str(e2e.ROOT / "app/launch.py"), "--no-open"], env=env, check=True, timeout=60)
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch(channel=CHANNEL)
+            b = p.webkit.launch() if CHANNEL == "webkit" else p.chromium.launch(channel=CHANNEL)
             pg = b.new_page(viewport={"width": 1280, "height": 820})
             pg.on("pageerror", lambda e: problems.append(f"script error: {e}"))
             pg.on("console", lambda m: m.type == "error" and problems.append(f"console error: {m.text}"))

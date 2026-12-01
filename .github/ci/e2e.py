@@ -82,6 +82,18 @@ def fake_canvas(pdf):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 
+STARTUP_BUDGET_S = float(os.environ.get("E2E_STARTUP_BUDGET", "20"))  # launch.py → /api/health answering
+
+
+def status_of(path, headers):
+    req = urllib.request.Request(APP + path, headers=headers)
+    try:
+        with NO_PROXY.open(req, timeout=30) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
 def call(path, body=None, timeout=180):
     req = urllib.request.Request(APP + path, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"}, method="GET" if body is None else "POST")
@@ -117,8 +129,18 @@ def main():
     env = dict(os.environ, CATCHUP_PORT=str(APP_PORT), CATCHUP_CDP_PORT=str(CDP_PORT),
                CATCHUP_CHROME_PROFILE=str(TMP / "browser"))
     try:
+        t0 = time.time()
         subprocess.run([sys.executable, str(ROOT / "app/launch.py"), "--no-open"], env=env, check=True, timeout=60)
+        startup = time.time() - t0
+        log(f"startup: {startup:.1f} s (budget {STARTUP_BUDGET_S:.0f} s)")
+        assert startup <= STARTUP_BUDGET_S, f"startup took {startup:.1f} s, over the {STARTUP_BUDGET_S:.0f} s budget"
         assert call("/api/health")["app"] == "catchup"
+        # Web pages elsewhere must not reach the app (DNS rebinding, cross-site requests), over real HTTP.
+        assert status_of("/api/courses", {"Host": f"evil.example:{APP_PORT}"}) == 403, "foreign Host accepted"
+        assert status_of("/api/setup/state", {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors"}) == 403, \
+            "cross-site request accepted"
+        assert status_of("/setup", {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
+                                    "Sec-Fetch-Dest": "document"}) == 200, "a link to the setup page was refused"
         ctype, html = call("/setup")
         assert b"Set up Catch-up" in html, "setup page missing"
         state = call("/api/setup/state")
@@ -159,6 +181,8 @@ def main():
                            ("/vendor/katex/katex.min.css", "text/css"), ("/static/icon.svg", "image/svg+xml")):
             ctype, _ = call(path)
             assert ctype.split(";")[0] == want, f"{path} served as {ctype}, want {want}"
+        with NO_PROXY.open(APP + "/static/style.css", timeout=30) as r:
+            assert r.headers.get("X-Content-Type-Options") == "nosniff", "no nosniff header"
         tutor = call("/api/setup/tutor/claude")
         log(f"tutor: {tutor}")
         assert tutor["installed"], "the installer didn't install Claude Code"

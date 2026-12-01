@@ -25,6 +25,10 @@ import argparse, json, os, re, shutil, subprocess, sys, time, urllib.parse, urll
 from contextlib import contextmanager
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from winproc import hide_child_consoles  # noqa: E402
+hide_child_consoles()
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -135,7 +139,7 @@ def raise_tab(tid):
             w = b("Browser.getWindowForTarget", targetId=tid)
             if w.get("bounds", {}).get("windowState") == "minimized":
                 b("Browser.setWindowBounds", windowId=w["windowId"], bounds={"windowState": "normal"})
-        except CanvasError:
+        except CanvasError:  # ok: raising the window is cosmetic
             pass
 
 

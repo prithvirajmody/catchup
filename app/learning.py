@@ -259,7 +259,7 @@ class LearningPlans:
                         if re.search(r"\|\s*(mastered(?: \(placed\))?|shaky|in progress)\s*\|", s)]
                 if rows:
                     out.append({"course": p.parent.name, "observations": rows[:18]})
-            except OSError:
+            except OSError:  # ok: a course whose roadmap can't be read adds no observations
                 continue
         return out
 

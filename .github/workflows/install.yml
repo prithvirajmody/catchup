@@ -4,8 +4,29 @@ name: Install and setup
 on:
   push:
   workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1"  # weekly: the README's install lines against what's live (OS images and upstreams drift)
+
+# Least privilege: nothing here writes to the repo. Actions are pinned to full commit SHAs (tag moves: tj-actions 2025).
+permissions:
+  contents: read
 
 jobs:
+  secrets:
+    name: secret scan (full history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks over every commit
+        run: |
+          curl -sSfL -o gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gl.tgz" | sha256sum -c -
+          tar -xzf gl.tgz gitleaks
+          ./gitleaks git --no-banner --redact --exit-code 1 .
+
   install:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -18,7 +39,9 @@ jobs:
       CATCHUP_STRICT: "1"
       CATCHUP_SRC: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # no token left on disk for later steps (ArtiPACKED)
 
       # Many PCs have software that registers .css and .js as text/plain, which Python's mimetypes reads on Windows.
       - name: Break the file-type registry like a typical student PC (Windows)
@@ -71,7 +94,7 @@ jobs:
         working-directory: ${{ runner.temp }}/Catch-up
         run: |
           if [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
-          "$PY" -X utf8 -m unittest discover -s app/tests
+          "$PY" -X utf8 app/tests/run_shuffled.py   # random order; the seed is printed for replay
 
       - name: Setup page end to end (stand-in Canvas)
         shell: bash
@@ -107,40 +130,81 @@ jobs:
           rm -rf "$D/courses" "$D/profile.json" "$D/calendar.json"
           "$PY" -X utf8 .github/ci/visual.py "$D" "$RUNNER_TEMP/shots"
 
+      - name: Click through the setup page in Safari's engine (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          E2E_APP_PORT: "8800"
+          E2E_CDP_PORT: "9336"
+          E2E_BROWSER: webkit
+        run: |
+          D="$RUNNER_TEMP/Catch-up"
+          "$D/.venv/bin/python" -m playwright install webkit
+          rm -rf "$D/courses" "$D/profile.json" "$D/calendar.json"
+          "$D/.venv/bin/python" -X utf8 .github/ci/visual.py "$D" "$RUNNER_TEMP/shots/webkit"
+
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: setup-screens-${{ matrix.os }}
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
 
   # The exact lines from the README, downloading from GitHub (run by hand: Actions → Install and setup → Run workflow).
+  # The README's own install lines, copied out of README.md and run as pasted, downloading from GitHub: catches a
+  # README that drifts from reality (DOCER: 28.9% of top repos' docs reference code that no longer exists).
   one-liner:
-    if: github.event_name == 'workflow_dispatch'
-    name: one-liner ${{ matrix.os }}
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    name: README install line ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     env:
       CATCHUP_NO_OPEN: "1"
       CATCHUP_STRICT: "1"
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait until GitHub serves this commit's installers
+        shell: bash
+        run: |
+          for f in install.sh install.ps1; do
+            for i in $(seq 40); do
+              curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/$f?nocache=$i" -o live.tmp || true
+              cmp -s live.tmp "$f" && { echo "$f is live"; break; }
+              [ "$i" = 40 ] && { echo "::error::$f on GitHub never matched this commit"; exit 1; }
+              sleep 15
+            done
+          done
       - name: Restricted PowerShell policy like a new PC (Windows)
         if: runner.os == 'Windows'
         shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
         run: |
           try { Set-ExecutionPolicy -Scope LocalMachine Restricted -Force -ErrorAction Stop } catch { "note: $($_.Exception.Message)" }
           try { Set-ExecutionPolicy -Scope CurrentUser Undefined -Force -ErrorAction Stop } catch { "note: $($_.Exception.Message)" }
-      - name: Paste the install line (Windows PowerShell)
+      - name: Paste the README's Windows line into PowerShell
         if: runner.os == 'Windows'
         shell: powershell -NoProfile -Command "Invoke-Expression ([IO.File]::ReadAllText('{0}'))"
-        run: irm https://raw.githubusercontent.com/prithvirajmody/catchup/main/install.ps1 | iex
-      - name: Paste the install line (macOS Terminal)
+        run: |
+          $line = (Select-String -Path README.md -Pattern '^\s*irm https://raw\.githubusercontent\.com/\S+/install\.ps1 \| iex\s*$' | Select-Object -First 1).Line.Trim()
+          if (-not $line) { throw "README.md has no Windows install line" }
+          "README says: $line"
+          Invoke-Expression $line
+      - name: Paste the README's Mac/Linux line into Terminal
         if: runner.os != 'Windows'
-        run: curl -fsSL https://raw.githubusercontent.com/prithvirajmody/catchup/main/install.sh | bash
-      - name: The app answers
         shell: bash
-        run: curl -fsS http://127.0.0.1:8795/api/setup/state | head -c 400
+        run: |
+          line=$(grep -m1 -E '^\s*curl -fsSL https://raw\.githubusercontent\.com/\S+/install\.sh \| bash\s*$' README.md | sed -E 's/^\s+//; s/\s+$//')
+          [ -n "$line" ] || { echo "::error::README.md has no Mac/Linux install line"; exit 1; }
+          echo "README says: $line"
+          bash -c "$line"
+      - name: The installed app is this commit and answers
+        shell: bash
+        run: |
+          D="$HOME/Catch-up"; [ -d "$D" ] || D="$USERPROFILE/Catch-up"
+          cmp -s "$D/app/server.py" app/server.py || { echo "::error::installed code isn't this commit (GitHub's download cache lagged)"; exit 1; }
+          curl -fsS http://127.0.0.1:8795/api/health

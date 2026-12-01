@@ -214,7 +214,7 @@ def detect(cdir, live=None):
                 head = fh.read(200)
             m = re.search(r'"fetched_at":\s*"([^"]+)"', head)
             manifest_at = m.group(1) if m else ""
-        except OSError:
+        except OSError:  # ok: no manifest date just means no date shown
             pass
     return {"version": VERSION, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "synced_at": manifest_at,
             "rules": find_rules(srcs), "sheets": find_sheets(cdir)}
