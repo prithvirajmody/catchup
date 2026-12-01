@@ -20,6 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Many PCs have software that registers .css and .js as text/plain, which Python's mimetypes reads on Windows.
+      - name: Break the file-type registry like a typical student PC (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          foreach ($ext in '.css', '.js') { reg add "HKCU\Software\Classes\$ext" /v "Content Type" /d text/plain /f }
+
       - name: Install (Windows, as a student would)
         if: runner.os == 'Windows'
         shell: powershell

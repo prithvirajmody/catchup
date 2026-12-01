@@ -28,6 +28,9 @@ else
   curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" | tar -xz -C "$DIR" --strip-components=1
 fi
 
+# An older Catch-up from this folder may still be running: stop it, so the new version starts at the end.
+pkill -f "$DIR/app/server.py" 2>/dev/null || true
+
 step "Setting up Python (this can take a minute)"
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 if ! command -v uv >/dev/null; then

@@ -2437,6 +2437,18 @@ def run_codex(sess, prompt, images, emit):
 
 # ---------- HTTP ----------
 
+# Our own table first: on Windows, mimetypes reads the registry, where other software often maps .css and .js to
+# text/plain. Browsers then refuse the stylesheets and the app shows as bare HTML.
+CONTENT_TYPES = {
+    ".html": "text/html", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".map": "application/json",
+    ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+    ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
+    ".otf": "font/otf", ".md": "text/markdown; charset=utf-8", ".txt": "text/plain; charset=utf-8",
+    ".pdf": "application/pdf", ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".webm": "video/webm",
+}
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
     server_version = "catchup/0.1"
@@ -2467,9 +2479,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, {"error": "not found"})
         if not path.is_file():
             return self._send(404, {"error": "not found"})
-        ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        if path.suffix == ".mjs":
-            ctype = "text/javascript"
+        ctype = CONTENT_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         self._send(200, path.read_bytes(), ctype)
 
     def _json_body(self):

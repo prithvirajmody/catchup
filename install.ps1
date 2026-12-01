@@ -35,6 +35,10 @@ function Install-Catchup {
     Expand-Archive -Path "$tmp\catchup.zip" -DestinationPath $tmp -Force
     $src = (Get-ChildItem -Path $tmp -Directory | Select-Object -First 1).FullName
   }
+  # An older Catch-up from this folder may still be running: stop it, so the new version starts at the end.
+  Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains($dir) -and $_.CommandLine.Contains('server.py') } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   robocopy $src $dir /E /XD .git .venv node_modules courses /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "Copying the files failed (robocopy exit code $LASTEXITCODE)." }
   $global:LASTEXITCODE = 0

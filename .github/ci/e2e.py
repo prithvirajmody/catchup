@@ -153,6 +153,12 @@ def main():
         for lib in ("/vendor/katex/katex.min.js", "/vendor/mermaid/mermaid.min.js", "/vendor/mathjs/math.js", "/"):
             ctype, body = call(lib)
             assert len(body) > 1000, lib
+        # browsers refuse stylesheets and module scripts with the wrong type (Windows' registry can supply one)
+        for path, want in (("/", "text/html"), ("/setup", "text/html"), ("/static/style.css", "text/css"),
+                           ("/static/setup.css", "text/css"), ("/static/app.js", "text/javascript"),
+                           ("/vendor/katex/katex.min.css", "text/css"), ("/static/icon.svg", "image/svg+xml")):
+            ctype, _ = call(path)
+            assert ctype.split(";")[0] == want, f"{path} served as {ctype}, want {want}"
         tutor = call("/api/setup/tutor/claude")
         log(f"tutor: {tutor}")
         assert tutor["installed"], "the installer didn't install Claude Code"
