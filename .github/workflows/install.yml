@@ -27,12 +27,24 @@ jobs:
         run: |
           foreach ($ext in '.css', '.js') { reg add "HKCU\Software\Classes\$ext" /v "Content Type" /d text/plain /f }
 
+      # A new Windows PC runs PowerShell scripts under the Restricted policy (runners don't). irm | iex still works there,
+      # but other installers it calls may exit when they see Restricted.
+      - name: Restricted PowerShell policy like a new PC (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
+        run: |
+          Set-ExecutionPolicy -Scope LocalMachine Restricted -Force
+          Set-ExecutionPolicy -Scope CurrentUser Undefined -Force
+          Get-ExecutionPolicy -List
+
       - name: Install (Windows, as a student would)
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: powershell -NoProfile -Command "Invoke-Expression ([IO.File]::ReadAllText('{0}'))"
         env:
           CATCHUP_DIR: ${{ runner.temp }}\Catch-up
-        run: Get-Content -Raw .\install.ps1 | Invoke-Expression
+        run: |
+          "Execution policy: $(Get-ExecutionPolicy)"
+          Get-Content -Raw .\install.ps1 | Invoke-Expression
 
       - name: Install (macOS and Linux)
         if: runner.os != 'Windows'
@@ -42,7 +54,7 @@ jobs:
 
       - name: Catch-up shortcuts exist (Windows)
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
         run: |
           $want = @((Join-Path $env:RUNNER_TEMP 'Catch-up\Catch-up.lnk'),
                     (Join-Path ([Environment]::GetFolderPath('Programs')) 'Catch-up.lnk'),
@@ -114,9 +126,13 @@ jobs:
       CATCHUP_NO_OPEN: "1"
       CATCHUP_STRICT: "1"
     steps:
+      - name: Restricted PowerShell policy like a new PC (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
+        run: Set-ExecutionPolicy -Scope LocalMachine Restricted -Force; Set-ExecutionPolicy -Scope CurrentUser Undefined -Force
       - name: Paste the install line (Windows PowerShell)
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: powershell -NoProfile -Command "Invoke-Expression ([IO.File]::ReadAllText('{0}'))"
         run: irm https://raw.githubusercontent.com/prithvirajmody/catchup/main/install.ps1 | iex
       - name: Paste the install line (macOS Terminal)
         if: runner.os != 'Windows'

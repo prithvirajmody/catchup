@@ -22,6 +22,12 @@ function Install-Catchup {
   $script:step = 0
   function Step($text) { $script:step++; Write-Host ''; Write-Host "$($script:step)/5  $text" -ForegroundColor Cyan }
   function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit code $LASTEXITCODE)." } }
+  # Other installers (uv, Claude Code) run in their own PowerShell: on a new PC the execution policy is Restricted,
+  # and they exit when they see that, which would close the student's window if they ran in it.
+  function Run-Installer($url, $what) {
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "irm $url | iex"
+    Check $what
+  }
 
   Step "Downloading Catch-up into $dir"
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -45,7 +51,7 @@ function Install-Catchup {
 
   Step 'Setting up Python (this can take a minute)'
   if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
-    Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+    Run-Installer 'https://astral.sh/uv/install.ps1' 'Installing uv (the Python manager)'
     $env:Path = "$HOME\.local\bin;$env:Path"
   }
   uv venv -q -p 3.11 --allow-existing "$dir\.venv"; Check 'Creating the Python environment'
@@ -59,7 +65,7 @@ function Install-Catchup {
   if ($tutor) {
     Write-Host "Found $($tutor.Source)"
   } else {
-    Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
+    Run-Installer 'https://claude.ai/install.ps1' 'Installing Claude Code'
     $env:Path = "$HOME\.local\bin;$env:Path"
   }
 
