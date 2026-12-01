@@ -67,3 +67,9 @@ button.primary:disabled { opacity:.5 }
 h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline:none }
 .week-link.on, .week-link[aria-current="page"] { background:var(--selected); border-color:var(--indigo); color:var(--ink) }
 .week-link.on small { color:var(--graphite) }
+
+/* sidebar link to the setup page */
+.side-bottom .setup-link { color:var(--graphite); text-decoration:none; font-size:12px }
+.side-bottom .setup-link:hover { color:var(--ink); text-decoration:underline }
+a.button.primary { display:inline-block; background:var(--ink); color:var(--surface); padding:8px 16px; border-radius:8px; text-decoration:none; font-weight:600 }
+a.button.primary:hover { background:var(--graphite) }

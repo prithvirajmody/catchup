@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Catch-up</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/setup.css?v=2">
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Setup steps">
+    <div class="brand"><img src="/static/icon.svg" alt="" width="22" height="22"> Catch-up</div>
+    <ol id="steps"></ol>
+    <p class="rail-foot">Everything you enter stays on this computer.</p>
+  </nav>
+  <main id="main" tabindex="-1">
+    <section data-step="welcome">
+      <p class="eyebrow">Welcome</p>
+      <h1>Let's get you caught up.</h1>
+      <p class="lead">Catch-up turns your Canvas lecture notes into a short list of ideas for each course, and gives you a
+        tutor that works through them with you one question at a time.</p>
+      <p>Setup takes about ten minutes. You'll connect your AI tutor, tell it a little about yourself, sign in to Canvas,
+        and pick your courses. You can come back to this page any time from the app.</p>
+      <div class="actions"><button class="primary" data-next>Get started</button></div>
+    </section>
+
+    <section data-step="tutor">
+      <p class="eyebrow">Step 1</p>
+      <h1>Connect your tutor</h1>
+      <p class="lead">The tutor is Claude, running on your own Claude account. It reads your notes and asks you questions.</p>
+      <div class="segmented" role="radiogroup" aria-label="Tutor">
+        <button role="radio" data-engine="claude">Claude</button>
+        <button role="radio" data-engine="codex">Codex (ChatGPT)</button>
+      </div>
+      <div id="tutor-box" class="card" aria-live="polite"></div>
+      <div class="actions"><button class="ghost" data-back>Back</button><button class="primary" data-next id="tutor-next">Continue</button></div>
+    </section>
+
+    <section data-step="about">
+      <p class="eyebrow">Step 2</p>
+      <h1>About you</h1>
+      <p class="lead">Your tutor uses these to talk to you the way you'd like.</p>
+      <form id="about-form" class="form" novalidate>
+        <label for="f-name">Your name</label>
+        <input id="f-name" name="name" autocomplete="given-name" required>
+        <label for="f-pronouns">Pronouns</label>
+        <select id="f-pronouns" name="pronouns">
+          <option>they/them</option><option>she/her</option><option>he/him</option><option value="">Other…</option>
+        </select>
+        <input id="f-pronouns-other" name="pronouns_other" placeholder="Your pronouns" hidden>
+        <label for="f-school">School <span class="opt">optional</span></label>
+        <input id="f-school" name="school" autocomplete="organization">
+        <label for="f-canvas">Your school's Canvas address</label>
+        <input id="f-canvas" name="canvas_url" inputmode="url" placeholder="canvas.myschool.edu" required>
+        <p class="help">Open Canvas in your browser and copy the address at the top, e.g. <code>canvas.myschool.edu</code> or
+          <code>myschool.instructure.com</code>.</p>
+        <label for="f-about">Anything your tutor should know? <span class="opt">optional</span></label>
+        <textarea id="f-about" name="about" rows="3" placeholder="e.g. Second-year biology major. Physics math scares me. I like a picture before the equation."></textarea>
+        <p id="about-msg" class="msg" role="alert"></p>
+        <div class="actions"><button type="button" class="ghost" data-back>Back</button><button class="primary" type="submit">Save and continue</button></div>
+      </form>
+    </section>
+
+    <section data-step="time">
+      <p class="eyebrow">Step 3</p>
+      <h1>Your study time</h1>
+      <p class="lead">Catch-up plans each week across all your courses from the time you have.</p>
+      <form id="time-form" class="form" novalidate>
+        <div class="row">
+          <div><label for="f-weekday">Hours on a weekday</label><input id="f-weekday" type="number" min="0" max="16" step="0.5" required></div>
+          <div><label for="f-weekend">Hours on a weekend day</label><input id="f-weekend" type="number" min="0" max="16" step="0.5" required></div>
+        </div>
+        <label for="f-bedtime">Bedtime <span class="opt">for a gentle wind-down reminder</span></label>
+        <input id="f-bedtime" type="time">
+        <p id="time-note" class="help"></p>
+        <p id="time-msg" class="msg" role="alert"></p>
+        <div class="actions"><button type="button" class="ghost" data-back>Back</button><button class="primary" type="submit">Save and continue</button></div>
+      </form>
+    </section>
+
+    <section data-step="canvas">
+      <p class="eyebrow">Step 4</p>
+      <h1>Sign in to Canvas</h1>
+      <p class="lead">Catch-up reads your lecture notes through a Chrome window that you sign in to yourself, the way you
+        always do, including two-factor. It never sees your password and never changes anything on Canvas.</p>
+      <div id="canvas-box" class="card" aria-live="polite"></div>
+      <div class="actions"><button class="ghost" data-back>Back</button><button class="primary" data-next id="canvas-next">Continue</button></div>
+    </section>
+
+    <section data-step="courses">
+      <p class="eyebrow">Step 5</p>
+      <h1>Pick your courses</h1>
+      <p class="lead">Choose the courses you want help with. Catch-up downloads their lecture notes and slides and reads them.</p>
+      <div id="courses-box" aria-live="polite"></div>
+      <div class="actions"><button class="ghost" data-back>Back</button><button class="primary" id="sync-btn">Download my notes</button></div>
+      <div id="sync-box"></div>
+    </section>
+
+    <section data-step="plans">
+      <p class="eyebrow">Step 6</p>
+      <h1>Make a study plan for each course</h1>
+      <p class="lead">Your tutor reads each course's notes and breaks them into small ideas, in order, each taking 5 to 15
+        minutes to learn. This takes a few minutes per course and uses your tutor account.</p>
+      <div id="plans-box"></div>
+      <div class="actions"><button class="ghost" data-back>Back</button><button class="ghost" data-next>Skip for now</button><button class="primary" id="plans-btn">Make study plans</button></div>
+      <div id="plans-log"></div>
+    </section>
+
+    <section data-step="done">
+      <p class="eyebrow">All set</p>
+      <h1 id="done-title">You're ready.</h1>
+      <p class="lead">Open Catch-up, pick a course and press <strong>New study session</strong>. Your tutor starts with the
+        first idea you haven't learned yet.</p>
+      <ul class="tips">
+        <li>New lectures on Canvas? Come back here and press <strong>Download new notes</strong>. Only new files are downloaded.</li>
+        <li>Canvas signs you out every day or two. When it does, a sign-in window pops up by itself; sign in and carry on.</li>
+        <li>Tell the tutor about exams and deadlines ("my midterm is Friday the 14th, covering lectures 1 to 9") and it plans around them.</li>
+      </ul>
+      <div class="actions"><button class="ghost" id="launcher-btn">Add Catch-up to my Desktop</button><a class="button primary" href="/">Open Catch-up</a></div>
+      <p id="launcher-msg" class="help" role="status"></p>
+    </section>
+  </main>
+</div>
+<script src="/static/setup.js?v=2"></script>
+</body>
+</html>

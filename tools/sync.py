@@ -9,7 +9,7 @@ file links bounce to SSO without the browser session. This script plans download
 (local_path_for / pending) and extracts text from whatever is already on disk.
 Incremental: text is re-extracted only when the file's Canvas updated_at changed.
 """
-import argparse, html, json, re, subprocess, sys
+import argparse, html, json, re, shutil, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,6 +74,13 @@ def module_index(course):
 
 
 def extract_pdf(path):
+    if not shutil.which("pdftotext"):  # no poppler (e.g. a fresh Mac): pypdfium2 from requirements.txt
+        import pypdfium2 as pdfium
+        doc = pdfium.PdfDocument(str(path))
+        try:
+            return [doc[i].get_textpage().get_text_bounded().replace("\r\n", "\n").rstrip() for i in range(len(doc))], "Page"
+        finally:
+            doc.close()
     out = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True)
     pages = out.stdout.split("\f")
     if pages and not pages[-1].strip():

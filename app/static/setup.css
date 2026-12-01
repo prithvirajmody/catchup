@@ -1,0 +1,124 @@
+/* Setup page. Same tokens as the app (theme.css), standalone so it works before the front-end libraries exist. */
+@font-face { font-family:"Public Sans"; src:url("/static/fonts/PublicSans.ttf") format("truetype"); font-weight:100 900; font-display:swap }
+:root {
+  --ground:#F6F6F4; --surface:#FFFFFF; --ink:#1C1C1F; --graphite:#66666E; --hairline:#DADAD6; --indigo:#4A4DC9;
+  --hover:#EDEDEA; --code:#F1F1EF; --selected:#EDEDF8;
+  --font:"Public Sans",system-ui,sans-serif; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --r:10px; --ease:cubic-bezier(.2,0,0,1);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark) {
+  :root { --ground:#141416; --surface:#1C1C20; --ink:#ECECEE; --graphite:#A2A2AA; --hairline:#35353D; --indigo:#A5A8FF;
+          --hover:#252529; --code:#252529; --selected:#292937 }
+}
+* { box-sizing:border-box }
+html, body { margin:0; height:100% }
+body { font:400 15px/24px var(--font); color:var(--ink); background:var(--ground) }
+:focus-visible { outline:2px solid var(--indigo); outline-offset:2px }
+.shell { display:grid; grid-template-columns:260px 1fr; min-height:100% }
+
+/* step rail */
+.rail { border-right:1px solid var(--hairline); padding:28px 20px; display:flex; flex-direction:column; gap:24px; position:sticky; top:0; height:100vh }
+.brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:19px; letter-spacing:-.01em }
+#steps { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px }
+#steps button { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:12px; width:100%; padding:8px 10px;
+  border-radius:8px; color:var(--graphite); cursor:pointer; font-size:14px }
+#steps button:hover { background:var(--hover) }
+#steps button[aria-current="step"] { background:var(--hover); color:var(--ink); font-weight:600 }
+#steps .dot { width:20px; height:20px; border-radius:50%; border:1.5px solid var(--hairline); display:grid; place-items:center;
+  font-size:11px; flex:none; color:var(--surface) }
+#steps .done .dot { background:var(--ink); border-color:var(--ink) }
+#steps [aria-current="step"] .dot { border-color:var(--indigo) }
+#steps .done { color:var(--ink) }
+.rail-foot { margin-top:auto; font-size:12px; line-height:18px; color:var(--graphite) }
+
+/* content */
+main { padding:56px 64px 80px; max-width:760px; outline:none }
+section { display:none }
+section.on { display:block; animation:in 240ms var(--ease) }
+@keyframes in { from { opacity:0; transform:translateY(6px) } }
+@media (prefers-reduced-motion:reduce) { section.on { animation:none } }
+.eyebrow { margin:0 0 6px; font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--graphite) }
+h1 { margin:0 0 12px; font-size:30px; line-height:38px; font-weight:650; letter-spacing:-.02em }
+.lead { font-size:17px; line-height:27px; color:var(--ink); margin:0 0 16px; max-width:60ch }
+p { max-width:62ch }
+.help { font-size:13px; line-height:20px; color:var(--graphite); margin:4px 0 0 }
+code { font-family:var(--mono); font-size:13px; background:var(--code); padding:1px 5px; border-radius:5px }
+.actions { display:flex; gap:10px; margin-top:28px; flex-wrap:wrap; align-items:center }
+.actions > :last-child:not(:first-child) { margin-left:auto }
+.actions .ghost + .ghost { margin-left:0 }
+
+button, .button { font:600 14px/20px var(--font); padding:10px 18px; border-radius:8px; border:1px solid var(--hairline);
+  background:var(--surface); color:var(--ink); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:8px }
+button:hover, .button:hover { background:var(--hover) }
+button.primary, .button.primary { background:var(--ink); border-color:var(--ink); color:var(--surface) }
+button.primary:hover, .button.primary:hover { background:var(--graphite); border-color:var(--graphite) }
+button:disabled { opacity:.45; cursor:default }
+button.ghost { background:transparent }
+button.small { padding:6px 12px; font-size:13px }
+
+.card { background:var(--surface); border:1px solid var(--hairline); border-radius:var(--r); padding:20px 22px; margin-top:20px }
+.card h2 { margin:0 0 4px; font-size:17px; line-height:24px; font-weight:600 }
+.card p { margin:6px 0 }
+.status { display:flex; align-items:center; gap:10px; font-weight:600 }
+.status .mark { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:12px; flex:none;
+  border:1.5px solid var(--hairline) }
+.status.ok .mark { background:var(--ink); border-color:var(--ink); color:var(--surface) }
+.status.wait .mark { border-color:var(--indigo); border-top-color:transparent; animation:spin 900ms linear infinite }
+.status.need .mark { border-color:var(--indigo); color:var(--indigo) }
+@keyframes spin { to { transform:rotate(360deg) } }
+.card .actions { margin-top:16px }
+.card .actions > * { margin-left:0 !important }
+
+.segmented { display:inline-flex; border:1px solid var(--hairline); border-radius:9px; padding:3px; gap:2px; background:var(--surface); margin-top:4px }
+.segmented button { border:0; padding:7px 14px; font-weight:500; background:transparent; color:var(--graphite) }
+.segmented button[aria-checked="true"] { background:var(--hover); color:var(--ink); font-weight:600 }
+
+/* forms */
+.form { display:flex; flex-direction:column; max-width:520px }
+.form label { font-weight:600; font-size:14px; margin:18px 0 6px }
+.form label .opt { font-weight:400; color:var(--graphite) }
+input, select, textarea { font:400 15px/22px var(--font); color:var(--ink); background:var(--surface); border:1px solid var(--hairline);
+  border-radius:8px; padding:9px 12px; width:100% }
+input:focus, select:focus, textarea:focus { border-color:var(--indigo); outline:none; box-shadow:0 0 0 3px var(--selected) }
+#f-pronouns-other { margin-top:8px }
+.row { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+.msg { color:var(--indigo); font-weight:600; font-size:14px; min-height:0; margin:12px 0 0 }
+.msg:empty { display:none }
+
+/* course picker */
+.courses { list-style:none; margin:20px 0 0; padding:0; border:1px solid var(--hairline); border-radius:var(--r); background:var(--surface); overflow:hidden }
+.courses li + li { border-top:1px solid var(--hairline) }
+.courses label { display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center; padding:12px 16px; cursor:pointer }
+.courses label:hover { background:var(--hover) }
+.courses input { width:18px; height:18px; accent-color:var(--ink) }
+.courses .code { font-weight:600 }
+.courses .name { color:var(--graphite); font-size:14px }
+.courses .term { color:var(--graphite); font-size:12px; white-space:nowrap }
+details.ended { margin-top:12px; font-size:14px; color:var(--graphite) }
+details.ended summary { cursor:pointer }
+
+/* progress + log */
+.progress { height:6px; background:var(--hover); border-radius:3px; overflow:hidden; margin:14px 0 8px }
+.progress span { display:block; height:100%; background:var(--ink); width:0; transition:width 300ms var(--ease) }
+.progress.indeterminate span { width:30%; animation:slide 1.2s var(--ease) infinite }
+@keyframes slide { from { transform:translateX(-100%) } to { transform:translateX(340%) } }
+.now { font-size:14px; color:var(--graphite) }
+details.log { margin-top:10px; font-size:13px }
+details.log summary { cursor:pointer; color:var(--graphite) }
+details.log pre { font:12px/18px var(--mono); background:var(--code); border-radius:8px; padding:12px; max-height:240px; overflow:auto; white-space:pre-wrap; margin:8px 0 0 }
+.tips { padding-left:20px; color:var(--ink) }
+.tips li { margin:8px 0 }
+
+@media (max-width:760px) {
+  .shell { grid-template-columns:1fr }
+  .rail { position:static; height:auto; border-right:0; border-bottom:1px solid var(--hairline); padding:16px 20px }
+  #steps { flex-direction:row; overflow-x:auto }
+  #steps .label { display:none }
+  .rail-foot { display:none }
+  main { padding:28px 20px 60px }
+  .row { grid-template-columns:1fr }
+}
+main:focus, main:focus-visible { outline:none }
+#steps .dot, .status .mark { line-height:1 }
+[hidden] { display:none !important }

@@ -1,10 +1,12 @@
 # Python 3.11 tools venv (.venv): text extraction for Canvas files and tutor-drawn figures.
 # Rebuild: uv venv -p 3.11 .venv && uv pip install -p .venv -r requirements.txt
-# The app server itself (app/server.py) uses only the standard library.
+# The app server itself (app/server.py) uses only the standard library. pypdfium2 reads and renders PDFs
+# when poppler (pdftotext/pdftoppm) is not installed.
 matplotlib==3.11.2
 numpy==2.4.6
 pillow==13.0.0
 pypdf==6.21.4
+pypdfium2==5.15.2
 python-docx==1.2.0
 python-pptx==1.0.2
 requests==2.34.2

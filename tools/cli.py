@@ -10,6 +10,10 @@
     ./catchup courses            choose which Canvas courses to study
     ./catchup roadmaps           have your tutor draft a study roadmap for courses that lack one
     ./catchup status             what's set up, signed in and synced
+    ./catchup launcher           add Catch-up to your app menu / Applications folder
+
+Most people never need these: ./install.sh (or the one-line installer in the README) sets everything up and then
+the browser setup page at http://127.0.0.1:8795/setup does the rest with buttons.
 """
 import argparse, json, os, platform, re, shutil, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 import webbrowser
@@ -24,7 +28,7 @@ COURSES = ROOT / "courses"
 URL = "http://127.0.0.1:" + os.environ.get("CATCHUP_PORT", "8795")
 MAC = sys.platform == "darwin"
 STEPS = ["check", "install", "profile", "calendar", "signin", "courses", "roadmaps", "start"]
-NEEDS_VENV = {"signin", "courses", "roadmaps", "start", "status", "sync"}  # steps from signin on import websocket-client
+NEEDS_VENV = {"signin", "courses", "roadmaps", "start", "status", "sync", "launcher"}  # steps from signin on import websocket-client
 
 B = "\033[1m" if sys.stdout.isatty() else ""
 DIM = "\033[2m" if sys.stdout.isatty() else ""
@@ -116,8 +120,7 @@ def step_check():
     head(1, "Checking what's installed")
     rows = [
         ("Python 3.10+", sys.version_info >= (3, 10), "", True),
-        ("Node.js + npm (front-end libraries)", bool(shutil.which("npm")), "node", True),
-        ("pdftotext (reads lecture PDFs)", bool(shutil.which("pdftotext")), "pdftotext", True),
+        ("pdftotext (faster PDF reading; optional)", bool(shutil.which("pdftotext")), "pdftotext", False),
         ("Google Chrome or Chromium (Canvas sign-in)", bool(find_chrome()), "chrome", True),
         ("A tutor: Claude Code or Codex", bool(shutil.which("claude") or shutil.which("codex")), "tutor", True),
         ("uv (faster Python setup; optional)", bool(shutil.which("uv")), "uv", False),
@@ -155,14 +158,18 @@ def step_install():
             print("   ✗ Couldn't build .venv. If your Python is older than 3.11, install uv (see above) and retry.")
             return False
         print("   ✓ Python tools environment (.venv) installed")
-    if (ROOT / "app/node_modules/katex").exists():
+    if libs_ok():
         print("   ✓ Front-end libraries are installed")
     else:
-        if run(["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"], cwd=ROOT / "app").returncode != 0:
-            print("   ✗ npm ci failed (see above).")
+        if run([VENV_PY, TOOLS / "vendor.py"]).returncode != 0:
+            print("   ✗ Couldn't download the front-end libraries (see above). Check the internet connection and retry.")
             return False
         print("   ✓ Front-end libraries installed")
     return True
+
+
+def libs_ok():
+    return all((ROOT / "app/node_modules" / d).exists() for d in ("katex/dist", "mermaid/dist", "mathjs/lib/browser", "@fontsource/inter"))
 
 
 # ---------- 3. profile ----------
@@ -374,10 +381,10 @@ def engine_cmd(engine, prompt):
             "--allowedTools", "Read,Glob,Grep,Write,Edit", "--output-format", "text"]
 
 
-def step_roadmaps(force_ask=True):
+def step_roadmaps(auto=False, only=None):
     head(7, "Study roadmaps")
     todo = [d for d in sorted(COURSES.glob("*/")) if (d / "course.json").exists() and (d / "text").is_dir()
-            and not (d / "roadmap.md").exists() and any((d / "text").iterdir())]
+            and not (d / "roadmap.md").exists() and any((d / "text").iterdir()) and (not only or d.name in only)]
     if not todo:
         print("   ✓ Every synced course has a roadmap")
         return True
@@ -389,7 +396,7 @@ def step_roadmaps(force_ask=True):
           f"   You can also skip this and ask the tutor in the app: \"build the roadmap for this course\".{R}")
     for d in todo:
         code = load(d / "course.json", {}).get("course_code", d.name)
-        if not yes(f"Draft the roadmap for {code} now?", True):
+        if not auto and not yes(f"Draft the roadmap for {code} now?", True):
             continue
         print(f"   Working on {code}… (this runs {engine} in the background of this terminal)", flush=True)
         t0 = time.time()
@@ -397,7 +404,8 @@ def step_roadmaps(force_ask=True):
                            capture_output=True, text=True, timeout=1800)
         last = (r.stdout.strip().splitlines() or [""])[-1][:200]
         if (d / "roadmap.md").exists():
-            print(f"   ✓ {code}: {last or 'roadmap written'} ({(time.time() - t0) / 60:.0f} min)")
+            mins = round((time.time() - t0) / 60)
+            print(f"   ✓ {code}: {last or 'roadmap written'} ({f'{mins} min' if mins else 'under a minute'})")
         else:
             print(f"   ✗ {code}: no roadmap was written. {DIM}{(r.stderr or r.stdout).strip()[-300:]}{R}")
     return True
@@ -440,17 +448,54 @@ WantedBy=default.target
 """)
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
     subprocess.run(["systemctl", "--user", "enable", "--now", "catchup.service"], check=False)
-    apps = Path.home() / ".local/share/applications"
-    apps.mkdir(parents=True, exist_ok=True)
-    (apps / "catchup.desktop").write_text(f"""[Desktop Entry]
+
+
+def make_launchers():
+    """An app-menu entry (Linux) or an app in ~/Applications (macOS) that starts Catch-up and opens it."""
+    py = VENV_PY if VENV_PY.exists() else Path(shutil.which("python3") or sys.executable)
+    if MAC:
+        app = Path.home() / "Applications/Catch-up.app/Contents"
+        (app / "MacOS").mkdir(parents=True, exist_ok=True)
+        (app / "Info.plist").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Catch-up</string>
+<key>CFBundleDisplayName</key><string>Catch-up</string>
+<key>CFBundleIdentifier</key><string>local.catchup.app</string>
+<key>CFBundleExecutable</key><string>Catch-up</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+</dict></plist>
+""")
+        exe = app / "MacOS/Catch-up"
+        exe.write_text(f'#!/bin/bash\nexec "{py}" "{ROOT}/app/launch.py"\n')
+        exe.chmod(0o755)
+        desk = Path.home() / "Desktop/Catch-up.app"
+        if (Path.home() / "Desktop").is_dir() and not desk.exists():
+            desk.symlink_to(app.parent)
+        print("   ✓ Added Catch-up to your Applications folder and Desktop")
+        return
+    entry = f"""[Desktop Entry]
 Type=Application
 Name=Catch-up
-Comment=Local lecture catch-up tutor
-Exec={shutil.which('python3') or sys.executable} {ROOT}/app/launch.py
+Comment=Catch up on lectures with a tutor
+Exec="{py}" "{ROOT}/app/launch.py"
 Icon={ROOT}/app/static/icon.svg
 Terminal=false
 Categories=Education;
-""")
+"""
+    apps = Path.home() / ".local/share/applications"
+    apps.mkdir(parents=True, exist_ok=True)
+    (apps / "catchup.desktop").write_text(entry)
+    desk_dir = Path(subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True).stdout.strip()
+                    or Path.home() / "Desktop") if shutil.which("xdg-user-dir") else Path.home() / "Desktop"
+    if desk_dir.is_dir() and desk_dir != Path.home():
+        desk = desk_dir / "catchup.desktop"
+        desk.write_text(entry)
+        desk.chmod(0o755)
+        if shutil.which("gio"):  # GNOME: let it launch on double-click without the "untrusted" prompt
+            subprocess.run(["gio", "set", str(desk), "metadata::trusted", "true"], capture_output=True)
+    print("   ✓ Added Catch-up to your app menu and Desktop")
 
 
 def start(foreground_ok=True):
@@ -458,7 +503,7 @@ def start(foreground_ok=True):
         webbrowser.open(URL)
         print(f"   ✓ Catch-up is running at {URL}")
         return True
-    if UNIT.exists():
+    if UNIT.exists() and f"{ROOT}/app/launch.py" in UNIT.read_text().replace("%h", str(Path.home())):
         subprocess.run(["systemctl", "--user", "start", "catchup.service"], check=False)
         for _ in range(60):
             if ready():
@@ -470,25 +515,14 @@ def start(foreground_ok=True):
         return False
     if not foreground_ok:
         return False
-    print(f"   Starting Catch-up at {URL} (press Ctrl+C here to stop it)…")
-    proc = subprocess.Popen([sys.executable, str(ROOT / "app/launch.py"), "--serve"])
-    try:
-        for _ in range(80):
-            if ready() or proc.poll() is not None:
-                break
-            time.sleep(0.25)
-        if ready():
-            webbrowser.open(URL)
-        proc.wait()
-    except KeyboardInterrupt:
-        proc.terminate()
-    return True
+    return subprocess.run([sys.executable, str(ROOT / "app/launch.py")]).returncode == 0  # starts it in the background
 
 
 def step_start():
     head(8, "Starting Catch-up")
     if systemd_user() and not UNIT.exists() and yes("Keep Catch-up running in the background and add it to your app menu?", True):
         install_service()
+    make_launchers()
     return start()
 
 
@@ -514,7 +548,7 @@ def cmd_setup(a):
 def cmd_status(_a):
     p = load(PROFILE, {})
     print(f"Profile:   {p.get('name') or '(not set)'} · {p.get('canvas_url') or 'no Canvas address'} · tutor {p.get('engine', '?')}")
-    print(f"Libraries: {'ready' if venv_ok() and (ROOT / 'app/node_modules/katex').exists() else 'not installed (./catchup setup)'}")
+    print(f"Libraries: {'ready' if venv_ok() and libs_ok() else 'not installed (./catchup setup)'}")
     if p.get("canvas_url"):
         canvas = canvas_mod()
         user = None
@@ -543,8 +577,11 @@ def main():
     for name, h in [("start", "start the app and open it"), ("stop", "stop the background app"),
                     ("signin", "sign in to Canvas"), ("sync", "pull new lecture files from Canvas"),
                     ("courses", "choose which Canvas courses to study"),
-                    ("roadmaps", "draft roadmaps for courses without one"), ("status", "what's set up")]:
+                    ("status", "what's set up"), ("launcher", "add Catch-up to your app menu")]:
         sub.add_parser(name, help=h)
+    rm = sub.add_parser("roadmaps", help="draft roadmaps for courses without one")
+    rm.add_argument("--yes", action="store_true", help="don't ask; draft every course without a roadmap")
+    rm.add_argument("--course", action="append", help="only this course folder (repeatable)")
     a = ap.parse_args()
     widen_path()
     if not a.cmd:
@@ -566,7 +603,10 @@ def main():
     if a.cmd == "courses":
         return 0 if step_courses() else 1
     if a.cmd == "roadmaps":
-        return 0 if step_roadmaps() else 1
+        return 0 if step_roadmaps(a.yes, a.course) else 1
+    if a.cmd == "launcher":
+        make_launchers()
+        return 0
     if a.cmd == "sync":
         canvas_mod()
         import canvas_sync

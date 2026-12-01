@@ -129,9 +129,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--list", action="store_true", help="list your active Canvas courses and exit")
     ap.add_argument("--course", type=int, action="append", help="Canvas course id (repeatable)")
+    ap.add_argument("--json", action="store_true", help="with --list: print JSON")
     ap.add_argument("--wait", type=int, default=300, help="seconds to wait for sign-in (default 300)")
     a = ap.parse_args(argv)
     try:
+        if a.list and a.json:
+            print(json.dumps(list_courses(a.wait)))
+            return 0
         if a.list:
             for c in list_courses(a.wait):
                 print(f"{c['id']:>9}  {c['course_code']:<24} {c['term'] or '-':<20} {'' if c['current'] else '(ended)'}")

@@ -32,6 +32,9 @@ SESSIONS.mkdir(exist_ok=True)
 COURSES.mkdir(exist_ok=True)
 CACHE.mkdir(exist_ok=True)
 
+_setup_spec = importlib.util.spec_from_file_location("catchup_setup_api", APP / "setup_api.py")
+setup_api = importlib.util.module_from_spec(_setup_spec)
+_setup_spec.loader.exec_module(setup_api)
 _learning_spec = importlib.util.spec_from_file_location("catchup_learning", APP / "learning.py")
 learning = importlib.util.module_from_spec(_learning_spec)
 _learning_spec.loader.exec_module(learning)
@@ -2275,8 +2278,12 @@ def render_page(slug, fid, page, dpi=110):
     out = CACHE / f"{slug}_{int(fid)}_{int(page)}_{dpi}.png"
     if not out.exists():
         prefix = out.with_suffix("")
-        subprocess.run(["pdftoppm", "-png", "-r", str(dpi), "-f", str(page), "-l", str(page), "-singlefile",
-                        str(src), str(prefix)], capture_output=True, timeout=60)
+        if shutil.which("pdftoppm"):
+            subprocess.run(["pdftoppm", "-png", "-r", str(dpi), "-f", str(page), "-l", str(page), "-singlefile",
+                            str(src), str(prefix)], capture_output=True, timeout=60)
+        elif VENV_PY.exists():  # no poppler: render with pypdfium2 in the tools venv
+            subprocess.run([str(VENV_PY), str(ROOT / "tools/pdfpage.py"), str(src), str(int(page)), str(dpi), str(out)],
+                           capture_output=True, timeout=60)
     return out if out.exists() else None
 
 
@@ -2455,6 +2462,10 @@ class H(BaseHTTPRequestHandler):
         p = unquote(u.path)
         if p in ("/", "/index.html"):
             return self._file(APP / "static/index.html", APP / "static")
+        if p in ("/setup", "/setup/"):
+            return self._file(APP / "static/setup.html", APP / "static")
+        if p.startswith("/api/setup/"):
+            return self._setup(p, None)
         if p.startswith("/static/"):
             return self._file(APP / "static" / p[len("/static/"):], APP / "static")
         if p.startswith("/vendor/"):
@@ -2541,10 +2552,25 @@ class H(BaseHTTPRequestHandler):
             return self._file(COURSES / m.group(2) / m.group(1) / m.group(3), COURSES / m.group(2) / m.group(1))
         self._send(404, {"error": "not found"})
 
+    def _setup(self, p, body):
+        try:
+            code, out = setup_api.get(p) if body is None else setup_api.post(p, body)
+        except ValueError as e:
+            code, out = 400, {"error": str(e)}
+        return self._send(code, out)
+
     def do_POST(self):
         if not self._origin_ok():
             return self._send(403, {"error": "bad origin"})
         p = urlparse(self.path).path
+        if p.startswith("/api/setup/"):
+            try:
+                body = self._json_body()
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "Send a JSON object."})
+            return self._setup(p, body)
         if p == "/api/learning" or p.startswith("/api/learning/"):
             try:
                 if not 0 <= int(self.headers.get("Content-Length") or 0) <= 64000:

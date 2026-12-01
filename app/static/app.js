@@ -166,6 +166,7 @@ function renderSide() {
 }
 async function refreshSide() {
   [state.courses,state.sessions,state.profile]=await Promise.all([api("/api/courses"),api("/api/sessions"),api("/api/profile").catch(()=>({}))]);
+  if(!state.profile?.name&&!state.courses.length){location.replace("/setup");return;}
   if(!localStorage.getItem("catchup:preferences")&&MODELS[state.profile?.engine])state.preferences={engine:state.profile.engine,model:MODELS[state.profile.engine][0][0]};
   renderSide();
 }
@@ -289,7 +290,7 @@ function renderWelcome() {
   if(!state.course){
     $("#msgs").replaceChildren();
     const first=esc((state.profile?.name||"").split(" ")[0]);
-    if(!state.courses.length){el.innerHTML=`<h2>${first?`Welcome, ${first}.`:"Welcome to Catch-up."}</h2><p>No courses yet. In a terminal in the Catch-up folder, run <code>./catchup setup</code> to sign in to Canvas and pick your courses, or <code>./catchup sync</code> to pull new lecture files. Then reload this page.</p>`;return;}
+    if(!state.courses.length){el.innerHTML=`<h2>${first?`Welcome, ${first}.`:"Welcome to Catch-up."}</h2><p>No courses yet. Sign in to Canvas and pick your courses, and Catch-up downloads your lecture notes.</p><p><a class="button primary" href="/setup#courses">Set up my courses</a></p>`;return;}
     el.innerHTML=`<h2>Pick up where you left off${first?`, ${first}`:""}.</h2><p>Your lecture notes, a clear path through them, and a tutor who takes it one question at a time.</p><div class="welcome-courses">${state.courses.map(c=>`<a class="welcome-course" href="#course/${c.slug}"><strong>${esc(c.title)}</strong><span>${esc(c.name)}<br>${c.counts.mastered} of ${totalFor(c)} concepts mastered</span></a>`).join("")}</div>`;return;
   }
   const c=courseInfo();
