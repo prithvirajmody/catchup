@@ -2754,7 +2754,7 @@ class H(BaseHTTPRequestHandler):
             d.mkdir(exist_ok=True)
             f = d / f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}-{stem}{ext}"
             f.write_bytes(self.rfile.read(n))
-            rel = lambda x: Path(x).relative_to(ROOT).as_posix()
+            rel = lambda x: Path(x).resolve().relative_to(ROOT.resolve()).as_posix()
             url = lambda x: f"/uploads/{s['course']}/{Path(x).name}"
             out = {"path": rel(f), "url": url(f), "name": original or f.name, "kind": "image", "bytes": n}
             if ext not in IMAGE_EXT:
@@ -3011,11 +3011,19 @@ class H(BaseHTTPRequestHandler):
               "boss_missing": boss_err})
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer.server_bind looks up the host's fully qualified name, which can stall for a minute on macOS.
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def main():
     for tool in ("claude", "codex", "pdftoppm"):
         if not shutil.which(tool):
             print(f"warning: {tool} not on PATH", file=sys.stderr)
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    srv = Server(("127.0.0.1", PORT), H)
     srv.daemon_threads = True
     print(f"catch-up app on http://127.0.0.1:{PORT}", flush=True)
     srv.serve_forever()

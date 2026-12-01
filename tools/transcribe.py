@@ -54,10 +54,25 @@ def key(out):
 
 
 def alive(pid):
+    """Is this pid still one of our transcription workers?"""
+    if os.name == "nt":  # no /proc and no ps: ask Windows whether the process is still running
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        try:
+            return bool(k32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+        finally:
+            k32.CloseHandle(h)
     try:
         cmd = Path(f"/proc/{pid}/cmdline").read_bytes()
-    except OSError:
-        return False
+    except OSError:  # macOS has no /proc
+        try:
+            cmd = subprocess.run(["ps", "-p", str(int(pid)), "-o", "command="], capture_output=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
     return b"transcribe.py" in cmd and b"--worker" in cmd
 
 
