@@ -2754,7 +2754,7 @@ class H(BaseHTTPRequestHandler):
             d.mkdir(exist_ok=True)
             f = d / f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}-{stem}{ext}"
             f.write_bytes(self.rfile.read(n))
-            rel = lambda x: str(Path(x).relative_to(ROOT))
+            rel = lambda x: Path(x).relative_to(ROOT).as_posix()
             url = lambda x: f"/uploads/{s['course']}/{Path(x).name}"
             out = {"path": rel(f), "url": url(f), "name": original or f.name, "kind": "image", "bytes": n}
             if ext not in IMAGE_EXT:

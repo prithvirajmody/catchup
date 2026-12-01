@@ -44,9 +44,9 @@ def stamp(sec, long):
 
 def rel(p):
     try:
-        return str(p.resolve().relative_to(ROOT))
+        return p.resolve().relative_to(ROOT.resolve()).as_posix()  # forward slashes on Windows too
     except ValueError:
-        return str(p)
+        return Path(p).as_posix()
 
 
 def key(out):
@@ -135,7 +135,8 @@ def start(src, out, prompt, model, force):
 
 
 def worker(src, out, prompt, model_name):
-    os.nice(10)
+    if hasattr(os, "nice"):  # not on Windows
+        os.nice(10)
     t0 = time.time()
     f = out.open("w")
 

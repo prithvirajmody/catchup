@@ -63,7 +63,7 @@ def address(path):
 def report(path):
     url = address(path)
     try:
-        shown = path.resolve().relative_to(ROOT)
+        shown = path.resolve().relative_to(ROOT.resolve()).as_posix()
     except ValueError:
         shown = path
     return f"{shown}" + (f"  ·  show: ![…]({url})" if url else "")

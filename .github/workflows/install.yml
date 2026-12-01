@@ -38,7 +38,7 @@ jobs:
         working-directory: ${{ runner.temp }}/Catch-up
         run: |
           if [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
-          "$PY" -X utf8 -m unittest discover -s app/tests -v 2>&1 | tail -40
+          "$PY" -X utf8 -m unittest discover -s app/tests
 
       - name: Setup page end to end (stand-in Canvas)
         shell: bash

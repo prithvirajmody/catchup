@@ -82,7 +82,7 @@ def launch(open_browser=True):
                 subprocess.run(["systemctl", "--user", "start", "catchup.service"], check=True, timeout=20)
             else:
                 start_background()
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 30
         while not ready():
             if time.monotonic() > deadline:
                 raise RuntimeError("Catch-up did not start. Check: " + ("journalctl --user -u catchup.service -n 30"
@@ -95,12 +95,20 @@ def launch(open_browser=True):
     except (OSError, RuntimeError, subprocess.SubprocessError) as e:
         message = str(e)
         print(message, file=sys.stderr)
+        log = APP / "server.log"
+        if log.exists():  # the reason is usually at the end of the server's log
+            print("".join(log.read_text(errors="replace").splitlines(True)[-15:]), file=sys.stderr)
+        if not open_browser:  # started from a script or terminal: no dialog to wait on
+            return 1
         if WIN:
             import ctypes
             ctypes.windll.user32.MessageBoxW(None, message, "Catch-up could not start", 0x10)
         elif sys.platform == "darwin":
-            subprocess.run(["osascript", "-e", f"display alert \"Catch-up could not start\" message {json.dumps(message)}"],
-                           timeout=60, check=False)
+            try:
+                subprocess.run(["osascript", "-e", f"display alert \"Catch-up could not start\" message {json.dumps(message)}"],
+                               timeout=300, check=False)
+            except subprocess.SubprocessError:
+                pass
         elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
             try:
                 subprocess.run(["notify-send", "Catch-up could not start", message], timeout=5)

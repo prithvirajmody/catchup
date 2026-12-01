@@ -277,7 +277,7 @@ class LearningPlans:
         for _, p in sorted(candidates, key=lambda v: (-v[0], str(v[1])))[:8]:
             with p.open(errors="replace") as f:
                 preview = f.read(1200)
-            out.append({"path": str(p.relative_to(self.root)), "title": p.stem,
+            out.append({"path": p.relative_to(self.root).as_posix(), "title": p.stem,
                         "preview": preview})
         return out
 
