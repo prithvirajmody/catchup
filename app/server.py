@@ -14,6 +14,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+WIN = os.name == "nt"
+if WIN and __name__ == "__main__" and not sys.flags.utf8_mode:
+    # Course files hold ✓, math and accents: on Windows, run in UTF-8 mode instead of the ANSI code page.
+    sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.argv]))
+if WIN:
+    os.environ["PYTHONUTF8"] = "1"  # and so do the tools the tutors run
+    _Popen = subprocess.Popen
+
+    class _PathPopen(_Popen):
+        """Windows starts only .exe files by bare name; npm's codex is codex.cmd. Resolve commands through PATH."""
+        def __init__(self, args, *a, **k):
+            if isinstance(args, list) and args and isinstance(args[0], str) and not os.path.dirname(args[0]):
+                args = [shutil.which(args[0]) or args[0], *args[1:]]
+            super().__init__(args, *a, **k)
+
+    subprocess.Popen = _PathPopen
+
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
 COURSES = ROOT / "courses"
@@ -120,7 +137,7 @@ def learner_note():
 
 
 def surface_note(sess):
-    note = SURFACE_NOTE.format(today=time.strftime("%A %Y-%m-%d"), course=sess["course"]) + learner_note()
+    note = SURFACE_NOTE.format(today=time.strftime("%A %Y-%m-%d"), course=sess["course"]) + learner_note() + WINDOWS_NOTE
     brief = COURSES / sess["course"] / "learning-brief.md"
     if brief.exists():
         note += (" Self-directed course: read learning-brief.md, diagnostic.md and this lesson's pack before teaching. "
@@ -133,6 +150,12 @@ def surface_note(sess):
 
 CLAUDE_TOOLS = ["Read", "Glob", "Grep", "Edit", "Write",
                 "Bash(.venv/bin/python:*)", "Bash(pdftoppm:*)", "Bash(ls:*)"]
+if WIN:  # the venv's Python lives in Scripts\; without Git for Windows, Claude Code runs commands in PowerShell
+    CLAUDE_TOOLS += ["Bash(.venv/Scripts/python.exe:*)", "PowerShell(.venv\\Scripts\\python.exe:*)",
+                     "PowerShell(.venv/Scripts/python.exe:*)"]
+WINDOWS_NOTE = (" This computer runs Windows: wherever AGENTS.md says `.venv/bin/python`, run `.venv/Scripts/python.exe` "
+                "instead (same arguments). pdftoppm isn't installed; read PDF pages with the Read tool, or render one with "
+                "`.venv/Scripts/python.exe tools/pdfpage.py <file.pdf> <page>`.") if WIN else ""
 
 _running = {}  # session id -> Popen
 _lock = threading.Lock()
@@ -2216,7 +2239,7 @@ def sim_note(sess):
 UPLOAD_MAX = 50 * 1024 * 1024
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 EXTRACTOR = ROOT / "tools" / "extract_upload.py"
-VENV_PY = ROOT / ".venv" / "bin" / "python"
+VENV_PY = ROOT / ".venv" / ("Scripts/python.exe" if WIN else "bin/python")
 
 
 def upload_name(name, ctype):
@@ -2712,7 +2735,10 @@ class H(BaseHTTPRequestHandler):
             sid = self._json_body().get("session")
             proc = _running.get(sid)
             if proc and proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGTERM)
+                if WIN:  # end the tutor and anything it started
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+                else:
+                    os.killpg(proc.pid, signal.SIGTERM)
             return self._send(200, {"ok": True})
         if p == "/api/upload":
             q = parse_qs(urlparse(self.path).query)

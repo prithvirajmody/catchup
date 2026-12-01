@@ -7,32 +7,43 @@ corrects your wording as you go. It runs on your own computer; nothing is upload
 
 ## Install (about 10 minutes)
 
-**You need:** a Mac (macOS 13 or newer) or a Linux computer, Google Chrome, a Claude account with a Pro or Max
-plan (or a ChatGPT account, to use Codex), and a school that uses Canvas.
+**You need:** a Windows 10 or 11 PC, a Mac (macOS 13 or newer) or a Linux computer; a Claude account with a Pro or
+Max plan (or a ChatGPT account, to use Codex); and a school that uses Canvas. On Windows, Microsoft Edge is enough;
+on a Mac or Linux, install Google Chrome.
 
-**1. Open Terminal.** On a Mac, press ⌘ Space, type *Terminal* and press Return. On Linux, press Ctrl Alt T.
+**On Windows**
 
-**2. Copy this line, paste it into Terminal, and press Return:**
+1. Open **PowerShell**: click Start, type *PowerShell*, and press Enter.
+2. Copy this line, paste it into PowerShell (right-click pastes), and press Enter:
 
-```
-curl -fsSL https://raw.githubusercontent.com/prithvirajmody/catchup/main/install.sh | bash
-```
+   ```
+   irm https://raw.githubusercontent.com/prithvirajmody/catchup/main/install.ps1 | iex
+   ```
 
-It installs everything into a *Catch-up* folder in your home folder and doesn't ask for your computer's password.
-When it's done, Catch-up opens in your browser, and you can close Terminal. That's the only time you need it.
+**On a Mac or Linux**
 
-**3. Follow the setup page.** It walks you through:
+1. Open **Terminal**: on a Mac, press ⌘ Space, type *Terminal* and press Return; on Linux, press Ctrl Alt T.
+2. Copy this line, paste it into Terminal, and press Return:
+
+   ```
+   curl -fsSL https://raw.githubusercontent.com/prithvirajmody/catchup/main/install.sh | bash
+   ```
+
+It installs everything into a *Catch-up* folder in your user folder and never asks for an administrator password.
+When it's done, Catch-up opens in your browser, and you can close the window. That's the only time you need it.
+
+**Then follow the setup page.** It walks you through:
 
 1. **Connect your tutor.** Sign in to your Claude account in the browser.
 2. **About you.** Your name, pronouns, your school's Canvas address (e.g. `canvas.myschool.edu`), and anything the
    tutor should know about how you like to learn.
 3. **Study time.** Hours you can study on weekdays and weekends, and your bedtime.
-4. **Sign in to Canvas.** A Chrome window opens on your Canvas; sign in the way you always do, including
-   two-factor. Catch-up never sees your password and never changes anything on Canvas.
+4. **Sign in to Canvas.** A browser window (Chrome, or Edge on Windows) opens on your Canvas; sign in the way you
+   always do, including two-factor. Catch-up never sees your password and never changes anything on Canvas.
 5. **Pick your courses.** Catch-up downloads their notes and reads them.
 6. **Study plans.** Your tutor turns each course's notes into a list of small ideas, in order.
 
-Next time, open **Catch-up** from your Applications folder, app menu or Desktop. When new lectures are posted,
+Next time, open **Catch-up** from your Start menu, Applications folder, app menu or Desktop. When new lectures are posted,
 click **Setup & new notes** at the bottom of the sidebar and press **Download new notes**.
 
 To update Catch-up, run the same install line again. Your profile, courses and chats are kept.

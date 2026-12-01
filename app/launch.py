@@ -20,17 +20,28 @@ APP = Path(__file__).resolve().parent
 URL = "http://127.0.0.1:" + os.environ.get("CATCHUP_PORT", "8795")
 
 
-def serve():
-    # Desktop/systemd sessions do not source bashrc or nvm.sh.
+WIN = os.name == "nt"
+
+
+def server_path():
+    """PATH for the server: desktop/systemd sessions don't source bashrc or nvm.sh, and Windows shortcuts may predate
+    the PATH entries the Claude Code and uv installers added."""
     home = Path.home()
     node_bins = sorted(
         (home / ".nvm/versions/node").glob("v*/bin"),
         key=lambda p: tuple(map(int, re.findall(r"\d+", p.parent.name))),
         reverse=True,
     )
-    paths = [str(home / ".local/bin"), *map(str, node_bins), "/opt/homebrew/bin", "/usr/local/bin",
-             os.environ.get("PATH", "/usr/bin:/bin")]
-    os.environ["PATH"] = os.pathsep.join(paths)
+    extra = [str(home / ".local/bin"), *map(str, node_bins)]
+    if WIN:
+        extra.append(str(Path(os.environ.get("APPDATA", home)) / "npm"))  # where npm puts codex.cmd
+    else:
+        extra += ["/opt/homebrew/bin", "/usr/local/bin"]
+    return os.pathsep.join([*extra, os.environ.get("PATH", "/usr/bin:/bin")])
+
+
+def serve():
+    os.environ["PATH"] = server_path()
     os.chdir(APP.parent)
     os.execv(sys.executable, [sys.executable, str(APP / "server.py")])
 
@@ -50,6 +61,14 @@ UNIT = Path.home() / ".config/systemd/user/catchup.service"
 def start_background():
     """Run the server detached from this process, logging to app/server.log."""
     log = open(APP / "server.log", "ab")
+    if WIN:  # no console window, in UTF-8 mode, and not tied to the window that started it
+        exe = Path(sys.executable)
+        exe = exe.with_name("pythonw.exe") if exe.with_name("pythonw.exe").exists() else exe
+        subprocess.Popen([str(exe), "-X", "utf8", str(APP / "server.py")], cwd=APP.parent, stdin=subprocess.DEVNULL,
+                         stdout=log, stderr=log, env=dict(os.environ, PATH=server_path(), PYTHONUTF8="1"),
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+                         | subprocess.CREATE_NO_WINDOW)
+        return
     subprocess.Popen([sys.executable, str(APP / "launch.py"), "--serve"], cwd=APP.parent, stdin=subprocess.DEVNULL,
                      stdout=log, stderr=log, start_new_session=True)
 
@@ -76,7 +95,10 @@ def launch(open_browser=True):
     except (OSError, RuntimeError, subprocess.SubprocessError) as e:
         message = str(e)
         print(message, file=sys.stderr)
-        if sys.platform == "darwin":
+        if WIN:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, message, "Catch-up could not start", 0x10)
+        elif sys.platform == "darwin":
             subprocess.run(["osascript", "-e", f"display alert \"Catch-up could not start\" message {json.dumps(message)}"],
                            timeout=60, check=False)
         elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):

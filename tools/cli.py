@@ -19,9 +19,13 @@ import argparse, json, os, platform, re, shutil, subprocess, sys, time, urllib.e
 import webbrowser
 from pathlib import Path
 
+WIN = os.name == "nt"
+if WIN and __name__ == "__main__" and not sys.flags.utf8_mode:  # ✓ and accents in a Windows console and in files
+    sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.argv]))
+
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
-VENV_PY = ROOT / ".venv" / "bin" / "python"
+VENV_PY = ROOT / ".venv" / ("Scripts/python.exe" if WIN else "bin/python")
 PROFILE = ROOT / "profile.json"
 CALENDAR = ROOT / "calendar.json"
 COURSES = ROOT / "courses"
@@ -41,6 +45,8 @@ def widen_path():
     nvm = sorted((home / ".nvm/versions/node").glob("v*/bin"),
                  key=lambda p: tuple(map(int, re.findall(r"\d+", p.parent.name))), reverse=True)
     extra = [str(home / ".local/bin"), str(home / ".cargo/bin"), *map(str, nvm), "/opt/homebrew/bin", "/usr/local/bin"]
+    if WIN:
+        extra = [str(home / ".local/bin"), str(home / ".cargo/bin"), str(Path(os.environ.get("APPDATA", home)) / "npm")]
     os.environ["PATH"] = os.pathsep.join([*extra, os.environ.get("PATH", "")])
 
 
@@ -63,9 +69,17 @@ def yes(prompt, default=True):
     return default if not got else got.startswith("y")
 
 
+def resolve(cmd):
+    """Windows starts only .exe files by bare name (npm's codex is codex.cmd): look commands up on PATH."""
+    cmd = list(map(str, cmd))
+    if WIN and cmd and not os.path.dirname(cmd[0]):
+        cmd[0] = shutil.which(cmd[0]) or cmd[0]
+    return cmd
+
+
 def run(cmd, **kw):
     print(f"   {DIM}$ {' '.join(map(str, cmd))}{R}", flush=True)
-    return subprocess.run(list(map(str, cmd)), **kw)
+    return subprocess.run(resolve(cmd), **kw)
 
 
 def load(path, fallback):
@@ -92,12 +106,20 @@ def into_venv(argv):
         return
     if not venv_ok():
         sys.exit("The tools environment isn't installed yet. Run: ./catchup setup --step install")
+    if WIN:  # execv on Windows returns to the prompt while the child still runs: wait for it instead
+        sys.exit(subprocess.call([str(VENV_PY), "-X", "utf8", str(Path(__file__).resolve()), *argv]))
     os.execv(str(VENV_PY), [str(VENV_PY), str(Path(__file__).resolve()), *argv])
 
 
 # ---------- 1. prerequisites ----------
 
 def install_hint(what):
+    if WIN:
+        return {"pdftotext": "optional; Catch-up reads PDFs without it",
+                "chrome": "Microsoft Edge works too; or install Chrome from https://www.google.com/chrome/",
+                "uv": "powershell -c \"irm https://astral.sh/uv/install.ps1 | iex\"",
+                "tutor": "Claude Code: irm https://claude.ai/install.ps1 | iex   (in PowerShell)",
+                "node": "https://nodejs.org"}[what]
     apt, brew = {
         "node": ("sudo apt install nodejs npm   (or nvm: https://github.com/nvm-sh/nvm)", "brew install node"),
         "pdftotext": ("sudo apt install poppler-utils", "brew install poppler"),
@@ -121,7 +143,7 @@ def step_check():
     rows = [
         ("Python 3.10+", sys.version_info >= (3, 10), "", True),
         ("pdftotext (faster PDF reading; optional)", bool(shutil.which("pdftotext")), "pdftotext", False),
-        ("Google Chrome or Chromium (Canvas sign-in)", bool(find_chrome()), "chrome", True),
+        ("Google Chrome, Chromium or Microsoft Edge (Canvas sign-in)", bool(find_chrome()), "chrome", True),
         ("A tutor: Claude Code or Codex", bool(shutil.which("claude") or shutil.which("codex")), "tutor", True),
         ("uv (faster Python setup; optional)", bool(shutil.which("uv")), "uv", False),
     ]
@@ -376,9 +398,9 @@ how many lectures and concepts you queued."""
 
 def engine_cmd(engine, prompt):
     if engine == "codex":
-        return ["codex", "exec", "--sandbox", "workspace-write", "--skip-git-repo-check", prompt]
-    return ["claude", "-p", prompt, "--permission-mode", "acceptEdits",
-            "--allowedTools", "Read,Glob,Grep,Write,Edit", "--output-format", "text"]
+        return resolve(["codex", "exec", "--sandbox", "workspace-write", "--skip-git-repo-check", prompt])
+    return resolve(["claude", "-p", prompt, "--permission-mode", "acceptEdits",
+                    "--allowedTools", "Read,Glob,Grep,Write,Edit", "--output-format", "text"])
 
 
 def step_roadmaps(auto=False, only=None):
@@ -423,7 +445,7 @@ def ready():
 
 
 def systemd_user():
-    return not MAC and shutil.which("systemctl") and subprocess.run(
+    return not MAC and not WIN and shutil.which("systemctl") and subprocess.run(
         ["systemctl", "--user", "is-system-running"], capture_output=True).returncode in (0, 1)
 
 
@@ -450,9 +472,56 @@ WantedBy=default.target
     subprocess.run(["systemctl", "--user", "enable", "--now", "catchup.service"], check=False)
 
 
+WIN_SHORTCUTS = r"""
+$shell = New-Object -ComObject WScript.Shell
+foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
+  if (-not $dir) { continue }
+  $s = $shell.CreateShortcut((Join-Path $dir 'Catch-up.lnk'))
+  $s.TargetPath = $env:CATCHUP_PYW
+  $s.Arguments = '"' + $env:CATCHUP_LAUNCH + '"'
+  $s.WorkingDirectory = $env:CATCHUP_ROOT
+  $s.IconLocation = $env:CATCHUP_ICON
+  $s.Description = 'Catch up on lectures with a tutor'
+  $s.Save()
+}
+"""
+
+
+def windows_icon():
+    """app/static/icon.ico for the shortcuts, drawn with Pillow (in the tools venv): an open book on ink."""
+    ico = ROOT / "app/static/icon.ico"
+    if ico.exists():
+        return ico
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return None
+    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((8, 8, 248, 248), radius=52, fill=(28, 28, 31, 255))
+    d.polygon([(44, 78), (124, 96), (124, 196), (44, 178)], fill=(246, 246, 244, 255))
+    d.polygon([(132, 96), (212, 78), (212, 178), (132, 196)], fill=(246, 246, 244, 255))
+    d.line([(128, 92), (128, 200)], fill=(74, 77, 201, 255), width=6)
+    img.save(ico, sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    return ico
+
+
 def make_launchers():
-    """An app-menu entry (Linux) or an app in ~/Applications (macOS) that starts Catch-up and opens it."""
+    """An app-menu entry (Linux), an app in ~/Applications (macOS) or Start-menu and Desktop shortcuts (Windows)
+    that start Catch-up and open it."""
     py = VENV_PY if VENV_PY.exists() else Path(shutil.which("python3") or sys.executable)
+    if WIN:
+        pyw = py.with_name("pythonw.exe") if py.with_name("pythonw.exe").exists() else py
+        ico = windows_icon()
+        env = dict(os.environ, CATCHUP_PYW=str(pyw), CATCHUP_LAUNCH=str(ROOT / "app/launch.py"),
+                   CATCHUP_ROOT=str(ROOT), CATCHUP_ICON=str(ico or pyw))
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", WIN_SHORTCUTS],
+                           env=env, capture_output=True, text=True)
+        if r.returncode:
+            print(f"   ✗ Couldn't add the shortcuts: {(r.stderr or r.stdout).strip()[-300:]}")
+            return
+        print("   ✓ Added Catch-up to your Start menu and Desktop")
+        return
     if MAC:
         app = Path.home() / "Applications/Catch-up.app/Contents"
         (app / "MacOS").mkdir(parents=True, exist_ok=True)

@@ -11,7 +11,8 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 TOOLS = ROOT / "tools"
-VENV_PY = ROOT / ".venv" / "bin" / "python"
+WIN = os.name == "nt"
+VENV_PY = ROOT / ".venv" / ("Scripts/python.exe" if WIN else "bin/python")
 sys.path.insert(0, str(TOOLS))
 import cli  # noqa: E402  (stdlib-only at import time)
 
@@ -142,7 +143,7 @@ def state():
         "has_profile": cli.PROFILE.exists(),
         "calendar": calendar_basics(),
         "checks": {"libs": cli.libs_ok(), "venv": cached("venv", 60, cli.venv_ok), "chrome": bool(cached("chrome", 60, cli.find_chrome)),
-                   "engines": engines, "platform": "mac" if sys.platform == "darwin" else "linux"},
+                   "engines": engines, "platform": "windows" if WIN else "mac" if sys.platform == "darwin" else "linux"},
         "courses": synced_courses(),
         "jobs": {k: j.state() for k, j in _jobs.items()},
     }
@@ -226,6 +227,9 @@ def install_tutor(body):
         if not shutil.which("npm"):
             raise ValueError("Codex needs Node.js. Install Claude Code instead, or install Node.js first.")
         return start_job("install-tutor", ["npm", "install", "-g", "@openai/codex"])
+    if WIN:
+        return start_job("install-tutor", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                                           "irm https://claude.ai/install.ps1 | iex"])
     return start_job("install-tutor", ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"])
 
 

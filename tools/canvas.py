@@ -38,7 +38,10 @@ def profile():
 
 CANVAS = (os.environ.get("CATCHUP_CANVAS_URL") or profile().get("canvas_url") or "").rstrip("/")
 PORT = int(os.environ.get("CATCHUP_CDP_PORT", "9222"))
-PROFILE = os.path.expanduser(os.environ.get("CATCHUP_CHROME_PROFILE", "~/.config/catchup-chrome"))
+WIN = os.name == "nt"
+PROFILE = os.path.expanduser(os.environ.get("CATCHUP_CHROME_PROFILE") or (
+    os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Catch-up", "chrome-profile") if WIN
+    else "~/.config/catchup-chrome"))
 LOGIN_HINT = re.compile(r"//(cas|login|sso|idp|shib)[.\w-]*/|duosecurity\.com|/login(/|\?|$)", re.I)
 SIGNED_OUT = 3
 
@@ -140,7 +143,16 @@ MAC_CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
               "/Applications/Chromium.app/Contents/MacOS/Chromium"]
 
 
+def win_browsers():
+    """Chrome first, then Edge, which every Windows PC has and which speaks the same DevTools protocol."""
+    roots = [os.environ.get(k) for k in ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)")]
+    rels = [r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe"]
+    return [os.path.join(root, rel) for rel in rels for root in roots if root]
+
+
 def find_chrome():
+    if WIN:
+        return next((p for p in win_browsers() if os.path.exists(p)), None)
     exe = next((shutil.which(n) for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
                 if shutil.which(n)), None)
     return exe or next((p for p in MAC_CHROME if sys.platform == "darwin" and os.path.exists(p)), None)
@@ -156,7 +168,7 @@ def start_chrome():
     if os.environ.get("CODEX_SANDBOX_NETWORK_DISABLED"):
         raise CanvasError("Canvas can't be reached from the Codex sandbox (no network). "
                           "Tell the learner to open a Claude session for anything that needs Canvas.")
-    if sys.platform != "darwin" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    if not WIN and sys.platform != "darwin" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         raise CanvasError("no display to show the Canvas sign-in window on")
     exe = find_chrome()
     if not exe:
@@ -166,8 +178,12 @@ def start_chrome():
     # Own systemd scope, so the browser outlives the tutor turn and a restart of catchup.service.
     if shutil.which("systemd-run") and os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
         cmd = ["systemd-run", "--user", "--scope", "--quiet", *cmd]
-    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
+    if WIN:  # detached, so the browser outlives this script and the app
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    else:
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
     end = time.time() + 20
     while not chrome_up():
         if time.time() > end:

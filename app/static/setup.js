@@ -154,12 +154,12 @@ function renderCanvas() {
   let html;
   if (!st.profile.canvas_url) html = status("need", "Add your Canvas address first.",
     `<div class="actions"><button class="primary" data-go="about">Go to About you</button></div>`);
-  else if (!st.checks.chrome) html = status("need", "Catch-up needs Google Chrome for the Canvas sign-in.",
+  else if (!st.checks.chrome) html = status("need", "Catch-up needs Google Chrome (or Microsoft Edge) for the Canvas sign-in.",
     `<p>Install it, then come back here.</p><div class="actions"><a class="button primary" href="https://www.google.com/chrome/" target="_blank" rel="noopener">Get Google Chrome</a>
      <button class="ghost" id="canvas-recheck">I've installed it</button></div>`);
   else if (canvas?.signed_in) html = status("ok", `Signed in to Canvas as ${esc(canvas.name)}.`,
     `<p class="help">Keep that Chrome window around: Catch-up reuses it to download new notes.</p>`);
-  else if (j?.running) html = status("wait", "A Chrome window is open on your Canvas. Sign in there.",
+  else if (j?.running) html = status("wait", "A browser window is open on your Canvas. Sign in there.",
     `<p>Use your school login and two-factor, as usual. This page carries on by itself once you're in.</p>
      <div class="actions"><button class="ghost small" id="canvas-stop">Cancel</button></div>`);
   else html = status("need", `Sign in to ${esc(st.profile.canvas_url.replace(/^https?:\/\//, ""))}.`,
@@ -274,7 +274,8 @@ $("#plans-btn").onclick = async () => {
 function renderDone() {
   const first = (st.profile.name || "").split(" ")[0];
   $("#done-title").textContent = first ? `You're ready, ${first}.` : "You're ready.";
-  $("#launcher-btn").textContent = st.checks.platform === "mac" ? "Add Catch-up to my Applications and Desktop" : "Add Catch-up to my app menu and Desktop";
+  $("#launcher-btn").textContent = {mac: "Add Catch-up to my Applications and Desktop", windows: "Add Catch-up to my Start menu and Desktop"}[st.checks.platform]
+    || "Add Catch-up to my app menu and Desktop";
 }
 $("#launcher-btn").onclick = async () => {
   try { const r = await api("/api/setup/launcher", {}); $("#launcher-msg").textContent = r.ok ? "Added. Next time, open Catch-up from there." : r.message; }

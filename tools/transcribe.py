@@ -15,6 +15,7 @@ Only one recording is transcribed at a time (memory); a second start waits its t
 """
 import argparse
 import hashlib
+import tempfile
 import json
 import os
 import signal
@@ -24,7 +25,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STATE = Path(os.environ.get("CATCHUP_TRANSCRIBE_STATE", "/tmp/catchup-transcribe"))
+STATE = Path(os.environ.get("CATCHUP_TRANSCRIBE_STATE") or Path(tempfile.gettempdir()) / "catchup-transcribe")
 DONE, STOPPED = "_Transcript complete", "_Transcription stopped"
 MODEL = "small.en"
 

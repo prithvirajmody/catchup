@@ -1,0 +1,48 @@
+# Installs Catch-up the way a student would (install.ps1 on Windows, install.sh elsewhere), runs the unit tests in
+# the installed copy, then drives the setup page's API against a stand-in Canvas (.github/ci/e2e.py).
+name: Install and setup
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  install:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    env:
+      CATCHUP_NO_OPEN: "1"
+      CATCHUP_STRICT: "1"
+      CATCHUP_SRC: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install (Windows, as a student would)
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          CATCHUP_DIR: ${{ runner.temp }}\Catch-up
+        run: Get-Content -Raw .\install.ps1 | Invoke-Expression
+
+      - name: Install (macOS and Linux)
+        if: runner.os != 'Windows'
+        env:
+          CATCHUP_DIR: ${{ runner.temp }}/Catch-up
+        run: bash install.sh
+
+      - name: Unit tests in the installed copy
+        shell: bash
+        working-directory: ${{ runner.temp }}/Catch-up
+        run: |
+          if [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
+          "$PY" -X utf8 -m unittest discover -s app/tests -v 2>&1 | tail -40
+
+      - name: Setup page end to end (stand-in Canvas)
+        shell: bash
+        run: |
+          D="$RUNNER_TEMP/Catch-up"
+          if [ -x "$D/.venv/Scripts/python.exe" ]; then PY="$D/.venv/Scripts/python.exe"; else PY="$D/.venv/bin/python"; fi
+          "$PY" -X utf8 .github/ci/e2e.py "$D"

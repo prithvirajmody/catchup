@@ -6,6 +6,7 @@ and the atomic conversion into Catch-up's existing course format.
 import http.client
 import ipaddress
 import json
+import os
 import re
 import shutil
 import socket
@@ -215,7 +216,7 @@ class LearningPlans:
         self.home = self.root / "app" / "learning"
         self.home.mkdir(parents=True, exist_ok=True)
         self.model = model
-        self.fetch = fetch or (lambda url: fetch_resource(url, self.root / ".venv/bin/python"))
+        self.fetch = fetch or (lambda url: fetch_resource(url, self.root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")))
         self.lock, self.jobs = threading.RLock(), set()
 
     def _path(self, ident):
