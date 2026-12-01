@@ -1,0 +1,94 @@
+"""Click through the setup page in a real browser, like a student, saving a screenshot of every step.
+
+    <install dir>/.venv/.../python -X utf8 .github/ci/visual.py <install dir> <screenshot dir>
+
+Uses the stand-in Canvas from e2e.py. The browser is Chrome (or Edge with E2E_BROWSER=msedge) driven by Playwright.
+Fails if any page renders without its stylesheet, logs a script error, or a step doesn't reach its done state.
+"""
+import os, subprocess, sys, time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import e2e  # noqa: E402  (stand-in Canvas, ports, helpers)
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+SHOTS = Path(sys.argv[2]).resolve()
+SHOTS.mkdir(parents=True, exist_ok=True)
+CHANNEL = os.environ.get("E2E_BROWSER", "chrome")
+problems = []
+
+
+def snap(pg, name):
+    pg.wait_for_timeout(500)  # let the step's fade-in finish
+    pg.screenshot(path=str(SHOTS / f"{name}.png"))
+    styled = pg.evaluate("getComputedStyle(document.body).fontFamily")
+    if "Public Sans" not in styled and "system-ui" not in styled:
+        problems.append(f"{name}: page isn't styled (body font {styled!r})")
+    e2e.log(f"shot {name}")
+
+
+def main():
+    e2e.fake_canvas(e2e.lecture_pdf())
+    sys.path.insert(0, str(e2e.ROOT / "tools"))
+    import canvas
+    signin = subprocess.Popen([canvas.find_chrome(), "--headless=new", f"--remote-debugging-port={e2e.CDP_PORT}",
+                               f"--user-data-dir={e2e.TMP / 'browser'}", "--no-first-run", "--no-default-browser-check",
+                               e2e.CANVAS + "/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    env = dict(os.environ, CATCHUP_PORT=str(e2e.APP_PORT), CATCHUP_CDP_PORT=str(e2e.CDP_PORT),
+               CATCHUP_CHROME_PROFILE=str(e2e.TMP / "browser"))
+    subprocess.run([sys.executable, str(e2e.ROOT / "app/launch.py"), "--no-open"], env=env, check=True, timeout=60)
+    try:
+        with sync_playwright() as p:
+            b = p.chromium.launch(channel=CHANNEL)
+            pg = b.new_page(viewport={"width": 1280, "height": 820})
+            pg.on("pageerror", lambda e: problems.append(f"script error: {e}"))
+            pg.on("console", lambda m: m.type == "error" and problems.append(f"console error: {m.text}"))
+
+            pg.goto(e2e.APP + "/")
+            pg.wait_for_url("**/setup**")
+            pg.wait_for_selector("section.on")
+            snap(pg, "01-welcome")
+            pg.click("text=Get started")
+            pg.wait_for_selector("#tutor-box .status")
+            snap(pg, "02-tutor")
+            pg.click("#tutor-next")
+            pg.fill("#f-name", "Maya Lopez")
+            pg.select_option("#f-pronouns", "she/her")
+            pg.fill("#f-school", "State University")
+            pg.fill("#f-canvas", e2e.CANVAS)
+            pg.fill("#f-about", "Second-year biology major; I like a picture before the equation.")
+            snap(pg, "03-about")
+            pg.click("#about-form [type=submit]")
+            pg.wait_for_selector('section[data-step="time"].on')
+            pg.fill("#f-weekday", "2.5")
+            pg.fill("#f-weekend", "4")
+            snap(pg, "04-time")
+            pg.click("#time-form [type=submit]")
+            pg.wait_for_selector('section[data-step="canvas"].on')
+            pg.wait_for_selector("#canvas-box .status.ok", timeout=90000)
+            snap(pg, "05-canvas")
+            pg.click("#canvas-next")
+            pg.wait_for_selector(".courses input", timeout=120000)
+            snap(pg, "06-courses")
+            pg.click("#sync-btn")
+            pg.wait_for_selector("#sync-box .status.ok", timeout=300000)
+            snap(pg, "07-notes-ready")
+            pg.click("#sync-box [data-next]")
+            pg.wait_for_selector('section[data-step="plans"].on')
+            snap(pg, "08-plans")
+            pg.goto(e2e.APP + "/setup#done")
+            pg.wait_for_selector('section[data-step="done"].on')
+            snap(pg, "09-done")
+            pg.goto(e2e.APP + "/")
+            pg.wait_for_selector(".welcome-course", timeout=30000)
+            snap(pg, "10-app")
+            b.close()
+    finally:
+        signin.terminate()
+    if problems:
+        raise SystemExit("visual check found problems:\n  " + "\n  ".join(problems))
+    e2e.log(f"VISUAL OK ({CHANNEL}); screenshots in {SHOTS}")
+
+
+if __name__ == "__main__":
+    main()

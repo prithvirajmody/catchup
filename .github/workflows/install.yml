@@ -79,6 +79,28 @@ jobs:
           rm -rf "$D/courses" "$D/profile.json"
           "$D/.venv/Scripts/python.exe" -X utf8 .github/ci/e2e.py "$D"
 
+      # A student's-eye walk through the setup page in a real browser (Edge on Windows), one screenshot per step.
+      - name: Click through the setup page (screenshots)
+        shell: bash
+        env:
+          E2E_APP_PORT: "8798"
+          E2E_CDP_PORT: "9335"
+        run: |
+          D="$RUNNER_TEMP/Catch-up"
+          if [ -x "$D/.venv/Scripts/python.exe" ]; then PY="$D/.venv/Scripts/python.exe"; export E2E_BROWSER=msedge; else PY="$D/.venv/bin/python"; fi
+          UV=$(command -v uv || echo "$HOME/.local/bin/uv")
+          "$UV" pip install -q -p "$D/.venv" playwright
+          rm -rf "$D/courses" "$D/profile.json" "$D/calendar.json"
+          "$PY" -X utf8 .github/ci/visual.py "$D" "$RUNNER_TEMP/shots"
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-screens-${{ matrix.os }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+
   # The exact lines from the README, downloading from GitHub (run by hand: Actions → Install and setup → Run workflow).
   one-liner:
     if: github.event_name == 'workflow_dispatch'
