@@ -151,6 +151,8 @@ def win_browsers():
 
 
 def find_chrome():
+    if os.environ.get("CATCHUP_BROWSER") and os.path.exists(os.environ["CATCHUP_BROWSER"]):  # a specific browser
+        return os.environ["CATCHUP_BROWSER"]
     if WIN:
         return next((p for p in win_browsers() if os.path.exists(p)), None)
     exe = next((shutil.which(n) for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")

@@ -46,3 +46,15 @@ jobs:
           D="$RUNNER_TEMP/Catch-up"
           if [ -x "$D/.venv/Scripts/python.exe" ]; then PY="$D/.venv/Scripts/python.exe"; else PY="$D/.venv/bin/python"; fi
           "$PY" -X utf8 .github/ci/e2e.py "$D"
+
+      # Many students' PCs have no Chrome: the Canvas sign-in must work in Edge, which every Windows PC has.
+      - name: Setup page end to end with Microsoft Edge (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          CATCHUP_BROWSER: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+          E2E_APP_PORT: "8797"
+        run: |
+          D="$RUNNER_TEMP/Catch-up"
+          rm -rf "$D/courses" "$D/profile.json"
+          "$D/.venv/Scripts/python.exe" -X utf8 .github/ci/e2e.py "$D"
