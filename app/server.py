@@ -23,10 +23,15 @@ if WIN:
     _Popen = subprocess.Popen
 
     class _PathPopen(_Popen):
-        """Windows starts only .exe files by bare name; npm's codex is codex.cmd. Resolve commands through PATH."""
+        """Two Windows fixes for every program the server starts:
+        - Windows starts only .exe files by bare name (npm's codex is codex.cmd): resolve commands through PATH.
+        - The server has no console window, so each console program it starts (claude, python, powershell) would
+          open a new terminal window, flashing over the page every few seconds and stealing keystrokes. Hide them."""
         def __init__(self, args, *a, **k):
             if isinstance(args, list) and args and isinstance(args[0], str) and not os.path.dirname(args[0]):
                 args = [shutil.which(args[0]) or args[0], *args[1:]]
+            if "creationflags" not in k:
+                k["creationflags"] = subprocess.CREATE_NO_WINDOW
             super().__init__(args, *a, **k)
 
     subprocess.Popen = _PathPopen
