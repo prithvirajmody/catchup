@@ -46,10 +46,11 @@ function calNow() { return calData?.now ? {...calData.now, block: calBlockAt(cal
 async function calStart(block, mode = "new") {
   if (state.running) return showError("Stop the response or wait for it to finish before switching sessions.");
   const latest = state.sessions.find(s => s.course === block.course);
-  if (mode === "hook" && latest?.next_question) {
+  if (mode === "hook" && latest) {   // after time away, a warm-up (and today's opener) instead of the cold question
     await openSession(latest.id);
     history.replaceState(null, "", `#${latest.id}`);
-    preparePrompt(`Let's pick up where we stopped. ${latest.next_question}`);
+    if (typeof window.momentumResume === "function") await window.momentumResume();
+    else if (latest.next_question) preparePrompt(`Let's pick up where we stopped. ${latest.next_question}`);
     return;
   }
   if (mode === "continue" && latest) {
@@ -133,7 +134,11 @@ function calLedger() {
   const l = calData.ledger;
   if (!l) return "";
   const t = l.today, m = t.mastered.length;
-  const streak = l.streak ? `${l.streak}-day streak${l.streak_today ? "" : ". Study today to keep it"}` : "Start a streak today";
+  // the streak forgives: planned rest days and one missed day a week bridge it (server: study_ledger)
+  const forgiven = [l.rest_days?.length ? `${l.rest_days.length} rest day${l.rest_days.length > 1 ? "s" : ""}` : "",
+                    l.skipped?.length ? `${l.skipped.length} skip${l.skipped.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ");
+  const keep = l.streak_today ? "" : l.rest_today ? ". Rest day today, planned" : l.skip_used ? ". Study today to keep it" : ". Study today, or use this week's skip";
+  const streak = l.streak ? `${l.streak}-day streak${forgiven ? ` (bridged by ${forgiven})` : ""}${keep}` : "Start a streak today";
   const max = Math.max(60, ...l.days.map(d => d.minutes));
   const strip = calLedgerOpen ? `<div class="ledger-strip" role="img" aria-label="Last 14 days: ${esc(l.days.map(d => `${slashDay(d.date)} ${d.minutes} minutes, ${d.mastered} mastered`).join("; "))}">
     ${l.days.map(d => `<div class="ledger-day${d.date === calData.today ? " today" : ""}" title="${esc(`${slashDay(d.date)}: ${d.minutes} min, ${d.mastered} mastered`)}">
@@ -175,7 +180,10 @@ function calNowCard() {
   }
   const b = now.block, isToday = now.date === calData.today;
   const latest = state.sessions.find(s => s.course === b.course);
-  const hook = latest?.next_question;
+  const hook = latest?.next_question, teaser = latest?.teaser;
+  const op = calData.openers?.[b.course], opN = op && !op.done ? op.reviews + op.rematches : 0;
+  const opLine = opN ? `Today’s ${esc(b.course_title)} opener: ${opN} quick question${opN > 1 ? "s" : ""} on what you’ve mastered${op.rematches ? `, including ${op.rematches > 1 ? `${op.rematches} rematches` : "a rematch"} of questions you missed` : ""}. It runs first when you pick up.`
+    : op?.done && op.score != null ? `Today’s ${esc(b.course_title)} opener: ${op.score} of ${op.total}.` : "";
   return `<section class="cal-now" style="--course:${calColor(b.course)}" aria-labelledby="cal-now-label">
     <p id="cal-now-label" class="cal-now-label">${isToday ? "Do this now" : `Next up, ${esc(longDay(now.date))}`}</p>
     <div class="cal-now-body">${calBlockBody(b)}</div>
@@ -183,11 +191,14 @@ function calNowCard() {
       ${hook ? `<button class="primary" data-cal-start="hook">Pick up where you left off</button>` : `<button class="primary" data-cal-start="new">Start a session</button>`}
       ${latest && !hook ? `<button class="ghost" data-cal-start="continue" title="${esc(latest.title || "Untitled session")}">Continue last ${esc(b.course_title)} session</button>` : ""}
       ${hook ? `<button class="ghost" data-cal-start="new">New session</button>` : ""}
+      ${isToday && !calPreview() ? `<button class="ghost" data-cal-one title="One short question to get going. Keep going only if you want to.">Just one question</button><button class="ghost" data-cal-lightning title="Ten quick questions against the clock, scored against your best">Lightning round</button>` : ""}
       ${typeof focusRunning === "function" && !focusRunning() ? `<button class="ghost" data-cal-focus>Start a ${focusLength()}-min focus block</button>` : ""}
     </div>
+    ${teaser ? `<p class="cal-hook cal-teaser"><span>Next time</span>${esc(teaser)}</p>` : ""}
     ${hook ? `<p class="cal-hook"><span>Your next question</span>${esc(hook)}</p>` : ""}
+    ${opLine ? `<p class="cal-opener">${opLine}</p>` : ""}
     ${calPlanLine(now, b)}
-    <p class="cal-now-help">Requests are drafted for you to edit; nothing is sent until you press Send.</p>
+    <p class="cal-now-help">Pick up where you left off and Just one question ask the tutor straight away, with easier questions first. Other requests are drafted for you to edit before you press Send.</p>
   </section>`;
 }
 
@@ -283,6 +294,7 @@ function renderCalendar(el) {
     (calPreview() ? `<p class="cal-preview">Previewing ${esc(longDay(calData.today))}. Nothing is saved in preview.</p>` : "") +
     (calData.warnings.length ? `<div class="cal-warnings" role="alert"><h3>Heads up</h3><ul>${calData.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : "") +
     calYesterday() +
+    (typeof calRecap === "function" ? calRecap() : "") +
     calLedger() +
     (calData.exams.length ? `<div class="cal-exams">${calData.exams.map(calExamCard).join("")}</div>` :
       emptyPanel("No exams in the next three weeks.", "Add a “- Next exam:” line with a date to a course roadmap and it is planned here.")) +
@@ -296,8 +308,11 @@ function calWire(el) {
   $("#cal-refresh", el).onclick = safeAction(async () => { await loadCalendar(); renderWorkspace(); announce("Study calendar refreshed from your roadmaps."); });
   $("#cal-rebalance", el).onclick = safeAction(() => calPreview() ? showError("Rebalancing is off while previewing another day.") :
     calPost("/api/calendar/rebalance", {}, "Today re-planned from your current progress."));
+  if (typeof recapWire === "function") recapWire(el);
   $("#ledger-toggle", el)?.addEventListener("click", () => { calLedgerOpen = !calLedgerOpen; renderWorkspace(); requestAnimationFrame(() => $("#ledger-toggle")?.focus()); });
   $("[data-cal-focus]", el)?.addEventListener("click", () => startFocus());
+  $("[data-cal-one]", el)?.addEventListener("click", safeAction(() => window.momentumOne?.(calNow()?.block?.course)));
+  $("[data-cal-lightning]", el)?.addEventListener("click", () => window.lightningStart?.(calNow()?.block?.course));
   $$("[data-cal-start-edit]", el).forEach(b => b.onclick = () => {
     if (calPreview()) return showError("Setting start times is off while previewing another day.");
     calStartEditing = b.dataset.calStartEdit; renderWorkspace();

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Catch-up's command line. Start here: ./catchup setup   (./catchup --help lists everything)
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$DIR/tools/cli.py" "$@"

@@ -13,18 +13,37 @@
 <script src="/vendor/katex/katex.min.js" defer></script>
 <script src="/vendor/mathjs/math.js" defer></script>
 <script src="/vendor/mermaid/mermaid.min.js" defer></script>
-<script src="/static/plot.js" defer></script>
+<script src="/static/plot.js?v=2" defer></script>
 <link rel="stylesheet" href="/static/prep.css?v=1">
-<script src="/static/prep.js?v=1" defer></script>
-<link rel="stylesheet" href="/static/calendar.css?v=4">
-<script src="/static/calendar.js?v=4" defer></script>
-<script src="/static/focus.js?v=2" defer></script>
+<script src="/static/prep.js?v=3" defer></script>
+<link rel="stylesheet" href="/static/calendar.css?v=6">
+<script src="/static/calendar.js?v=7" defer></script>
+<script src="/static/recap.js?v=1" defer></script>
+<script src="/static/focus.js?v=6" defer></script>
 <script src="/static/celebrate.js?v=1" defer></script>
-<link rel="stylesheet" href="/static/celebrate.css?v=3">
-<script src="/static/app.js?v=ui1" defer></script>
-<link rel="stylesheet" href="/static/symbols.css?v=2">
-<script src="/static/symbols.js?v=2" defer></script>
+<link rel="stylesheet" href="/static/celebrate.css?v=9">
+<script src="/static/app.js?v=ui11" defer></script>
+<link rel="stylesheet" href="/static/learning.css?v=1">
+<script src="/static/learning.js?v=2" defer></script>
+<script src="/static/coach.js?v=1" defer></script>
+<script src="/static/momentum.js?v=1" defer></script>
+<script src="/static/lab.js?v=1" defer></script>
+<script src="/static/lightning.js?v=2" defer></script>
+<script src="/static/boss.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/symbols.css?v=3">
+<script src="/static/symbols.js?v=3" defer></script>
 <link rel="stylesheet" href="/static/theme.css?v=2">
+<link rel="stylesheet" href="/static/plot.css?v=1">
+<link rel="stylesheet" href="/static/step.css?v=2">
+<link rel="stylesheet" href="/static/coach.css?v=1">
+<link rel="stylesheet" href="/static/momentum.css?v=2">
+<link rel="stylesheet" href="/static/lightning.css?v=3">
+<link rel="stylesheet" href="/static/sheet.css?v=2">
+<script src="/static/sheet.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/sim.css?v=1">
+<script src="/static/sim-quantum.js?v=1" defer></script>
+<script src="/static/sim-circuits.js?v=1" defer></script>
+<script src="/static/sim.js?v=2" defer></script>
 </head>
 <body>
 <a class="skip" href="#view-heading">Skip to study workspace</a>
@@ -48,6 +67,7 @@
 <aside id="side" aria-label="Courses and sessions">
   <div class="brand-row"><a href="#" class="brand"><svg aria-hidden="true"><use href="#i-book"/></svg>Catch-up<span class="brand-dot"></span></a></div>
   <button id="btn-new" class="primary wide"><svg aria-hidden="true"><use href="#i-plus"/></svg>New study session</button>
+  <button id="btn-learn" class="ghost wide">Learn something new</button>
   <button id="btn-search" class="search-trigger"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Commands and search</span><kbd>⌘ K</kbd></button>
   <a id="week-link" class="week-link" href="#calendar"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>This week</span><small>All courses, one plan</small></a>
   <div class="side-section"><h2>My courses</h2><span id="course-count"></span></div>
@@ -60,7 +80,7 @@
 <main id="main">
   <header id="bar">
     <div class="bar-leading"><button id="btn-nav" class="icon mobile-only" aria-label="Open courses and sessions"><svg aria-hidden="true"><use href="#i-menu"/></svg></button><div class="bar-title"><p id="course-name">Your study workspace</p><h1 id="view-heading" tabindex="-1">Catch-up</h1></div></div>
-    <div class="bar-actions"><button id="btn-prep" class="prep-widget" hidden></button><span id="bar-engine" class="pill" hidden></span><button id="btn-wrap" class="ghost" hidden>Wrap up</button><button id="btn-options" class="icon" aria-label="Session options" hidden><svg aria-hidden="true"><use href="#i-more"/></svg></button></div>
+    <div class="bar-actions"><button id="btn-prep" class="prep-widget" hidden></button><button id="btn-sheet" class="ghost sheet-toggle" aria-controls="sheet" aria-expanded="false" aria-keyshortcuts="Alt+S" hidden></button><span id="bar-engine" class="pill" hidden></span><button id="btn-sim" class="ghost" aria-controls="sim" aria-expanded="false" hidden>Simulation</button><button id="btn-wrap" class="ghost" hidden>Wrap up</button><button id="btn-options" class="icon" aria-label="Session options" hidden><svg aria-hidden="true"><use href="#i-more"/></svg></button></div>
   </header>
   <nav id="view-nav" aria-label="Study workspace" hidden>
     <button data-view="session" aria-current="page">Session</button><button data-view="plan">Study plan</button><button data-view="prep" id="nav-prep" hidden>Exam prep</button><button data-view="progress">Progress</button><button data-view="materials">Materials</button><button data-view="saved">Saved<span id="saved-count"></span></button>
@@ -70,17 +90,20 @@
   <section id="workspace" hidden aria-label="Course resources" tabindex="-1"></section>
   <footer id="composer" hidden>
     <div class="composer-inner">
-      <div class="study-tools"><button data-prompt="hint">Give me a hint</button><button data-prompt="smaller">Smaller step</button><button data-prompt="explain">Explain differently</button><button id="btn-modes">Study modes</button></div>
+      <div id="momentum-bar" class="momentum-bar" role="status" hidden></div><div id="coach-suggest" class="coach-suggest" hidden></div><div class="study-tools"><button data-prompt="graph">Show me graphically</button><button data-define>What does that mean?</button><button data-aside="aside" title="Leave the question, build the idea up from the basics, then come back">Take an aside</button><button data-aside="revision" title="A quick recap of what this needs before you keep practising">Quick revision</button><span id="aside-chip" class="aside-chip" hidden></span><span id="warm-chip" class="aside-chip warm-chip" hidden></span><span id="boss-chip" class="aside-chip boss-chip" hidden></span><div id="step-size" class="step-size"><label for="step-range">Step size</label><input type="range" id="step-range" min="1" max="5" step="1" value="3" list="step-ticks"><datalist id="step-ticks"><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option></datalist><output id="step-name" for="step-range" aria-hidden="true">Balanced</output><span id="run-dots" class="run-dots" role="img" hidden></span></div></div>
       <div id="pending"></div><div id="status" hidden><span id="status-text" role="status"></span><span id="status-time" aria-hidden="true"></span></div>
       <section id="symbol-panel" hidden></section>
       <div id="composer-box">
         <label for="input" class="sr-only">Your answer or question</label><textarea id="input" rows="2" placeholder="Think it through here. Plain math is fine: x^2, sqrt(3/L^3)…" aria-describedby="input-hint"></textarea>
-        <div class="composer-toolbar"><div class="composer-tools"><button id="btn-attach" class="text-button"><svg aria-hidden="true"><use href="#i-attach"/></svg><span>Attach work</span></button><input type="file" id="file" accept="image/*" multiple hidden><button id="btn-symbols" class="text-button sym-toggle" aria-expanded="false" aria-controls="symbol-panel" aria-keyshortcuts="Alt+M" title="Greek letters and math symbols"><span class="sym-glyph" aria-hidden="true">Ω</span><span>Symbols</span><kbd aria-hidden="true">Alt M</kbd></button></div><span id="draft-label"></span><button id="btn-send" class="primary">Send<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button id="btn-stop" class="danger" hidden>Stop response</button></div>
+        <div class="composer-toolbar"><div class="composer-tools"><button id="btn-attach" class="text-button" title="Photos, PDFs, Word, PowerPoint, Excel, notes, code: any file"><svg aria-hidden="true"><use href="#i-attach"/></svg><span>Attach</span></button><input type="file" id="file" multiple hidden><button id="btn-modes" class="text-button" title="Pick up where you left off, prepare for class, practise for the exam…"><span>Study modes</span></button><button id="btn-symbols" class="text-button sym-toggle" aria-expanded="false" aria-controls="symbol-panel" aria-keyshortcuts="Alt+M" title="Greek letters and math symbols"><span class="sym-glyph" aria-hidden="true">Ω</span><span>Symbols</span><kbd aria-hidden="true">Alt M</kbd></button></div><span id="draft-label"></span><button id="btn-send" class="primary">Send<svg aria-hidden="true"><use href="#i-arrow"/></svg></button><button id="btn-stop" class="danger" hidden>Stop response</button></div>
       </div>
       <div class="composer-note"><span id="input-hint">Enter to send · Shift + Enter for a new line</span></div>
     </div>
   </footer>
 </main>
+<dialog id="learning-dialog" aria-labelledby="learning-title"><div class="dialog-head"><h2 id="learning-title" tabindex="-1">Learn something new</h2><button class="icon" data-close aria-label="Close learning plan"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="learning-body"></div><p id="learning-error" class="form-error" role="alert"></p></dialog>
+<aside id="sheet" aria-label="Exam sheet" tabindex="-1" hidden></aside>
+<aside id="sim" aria-label="Simulation" tabindex="-1" hidden></aside>
 
 <dialog id="nav-dialog" aria-labelledby="nav-title"><div class="dialog-head"><h2 id="nav-title">Courses & sessions</h2><button class="icon" data-close aria-label="Close navigation"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="mobile-nav"></div></dialog>
 <dialog id="new-dialog" aria-labelledby="new-title"><form id="new-form"><div class="dialog-head"><h2 id="new-title">Start a study session</h2><button type="button" class="icon" data-close aria-label="Close new session"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><p class="subtle">Choose a course and tutor. Your existing sessions keep their own tutor.</p><label for="new-course">Course</label><select id="new-course" name="course" required></select><label for="new-engine">Tutor</label><select id="new-engine" name="engine"><option value="claude">Claude</option><option value="codex">Codex</option></select><label for="new-model">Model</label><select id="new-model" name="model"></select><p class="help">Starting opens an empty session. Your tutor responds when you send a message.</p><div id="new-error" class="form-error" role="alert"></div><div class="dialog-actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary">Start session</button></div></form></dialog>

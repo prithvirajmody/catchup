@@ -1,0 +1,44 @@
+/* sim.js: the simulation room panel, docked like the exam sheet (a third column on wide screens, a drawer below 1100px) */
+#sim { --sim-w:520px; width:var(--sim-w); flex:none; height:100dvh; position:relative; display:flex; flex-direction:column; min-width:0;
+  background:var(--surface); border-inline-start:1px solid var(--hairline); overflow:auto }
+#sim[hidden] { display:none }
+body.sim-open #sheet { display:none }
+.sim-resize { position:absolute; inset-block:0; inset-inline-start:-4px; width:8px; cursor:col-resize; z-index:2; touch-action:none }
+.sim-resize:hover { background:linear-gradient(to right, transparent 3px, var(--indigo) 3px 5px, transparent 5px) }
+.sim-head { display:grid; grid-template-columns:1fr auto; gap:6px 10px; padding:14px 16px 8px 18px; align-items:center }
+.sim-tabs { grid-column:1 / -1; display:flex; gap:4px }
+.sim-tabs button { font-size:12px; padding:3px 10px; border-radius:99px; border:1px solid var(--hairline); background:transparent; color:var(--graphite); cursor:pointer }
+.sim-tabs button[aria-selected="true"] { background:var(--selected); border-color:var(--indigo); color:var(--ink) }
+.sim-title { margin:0; font:600 16px/22px var(--display) }
+.sim-head-actions { display:flex; gap:6px; align-items:center }
+.sim-stage { margin:0 12px; border:1px solid var(--hairline); border-radius:10px; overflow:hidden; background:var(--surface); min-height:300px }
+.sim-stage canvas { display:block; width:100%; }
+.sim-caption { margin:8px 18px 0; font-size:13.5px; line-height:19px; min-height:19px }
+.sim-player { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 16px 4px 18px }
+.sim-player .primary, .sim-player .ghost { min-height:32px; padding:4px 14px; font-size:13px }
+.sim-speed { font-size:12px; color:var(--graphite); display:flex; gap:4px; align-items:center }
+.sim-scrub { flex:1 1 140px; accent-color:var(--indigo) }
+.sim-time { font-size:12px; color:var(--graphite); font-variant-numeric:tabular-nums; min-width:62px; text-align:right }
+.sim-readouts { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:4px 14px; margin:6px 18px 4px; font-size:12.5px }
+.sim-readouts div { display:flex; flex-direction:column } .sim-readouts dt { color:var(--graphite) } .sim-readouts dd { margin:0; font-variant-numeric:tabular-nums; font-weight:600 }
+.sim-values { margin:6px 18px; font-size:13px } .sim-values summary { cursor:pointer; color:var(--graphite) }
+.sim-sliders { display:grid; gap:6px; margin-top:6px }
+.sim-sliders label { display:grid; grid-template-columns:minmax(110px, 1fr) 2fr minmax(70px, auto); gap:8px; align-items:center; font-size:12.5px }
+.sim-sliders input { accent-color:var(--indigo) } .sim-sliders output { font-variant-numeric:tabular-nums; text-align:right }
+.sim-chat { margin:8px 12px 14px; border-top:1px solid var(--hairline); padding-top:8px }
+.sim-log { list-style:none; margin:0 0 8px; padding:0 6px; display:grid; gap:8px; max-height:220px; overflow:auto; font-size:13px }
+.sim-q { margin:0; font-weight:600 } .sim-a p { margin:2px 0 0 } .sim-thinking { color:var(--graphite) }
+.sim-ask { display:flex; gap:6px } .sim-ask input { flex:1; min-height:34px; padding:4px 10px; border:1px solid var(--hairline); border-radius:8px; background:var(--ground); color:var(--ink) }
+.sim-err { color:#B3261E; font-size:12.5px; margin:4px 0 0 }
+.sim-card { display:flex; gap:12px; align-items:center; padding:10px 14px; border:1px solid var(--hairline); border-inline-start:3px solid var(--indigo); border-radius:10px; background:var(--surface) }
+.sim-card > div { flex:1; display:flex; flex-direction:column } .sim-card small { color:var(--graphite) } .sim-card-icon { color:var(--indigo) }
+.sim-pick { width:min(560px, 94vw); border:1px solid var(--hairline); border-radius:14px; background:var(--surface); color:var(--ink); padding:14px 18px }
+.sim-pick::backdrop { background:rgba(0,0,0,.4) }
+.sim-pick header { display:flex; align-items:center } .sim-pick h2 { margin:0; font-size:16px } .sim-pick header button { margin-left:auto }
+.sim-pick h3 { font-size:12px; color:var(--graphite); margin:14px 0 6px }
+.sim-pick ul { list-style:none; margin:0; padding:0; display:grid; gap:6px }
+.sim-pick li button { width:100%; text-align:left; display:flex; justify-content:space-between; gap:10px; padding:8px 12px; border:1px solid var(--hairline); border-radius:8px; background:var(--ground); color:inherit; cursor:pointer }
+.sim-pick li button:hover { border-color:var(--indigo) } .sim-pick small { color:var(--graphite) }
+#btn-sim[aria-expanded="true"] { background:var(--selected); border-color:var(--indigo) }
+@media (max-width:1100px) { #sim { position:fixed; inset-block:0; inset-inline-end:0; width:min(var(--sim-w), 96vw); z-index:45; box-shadow:var(--shadow) } .sim-resize { display:none } }
+@media (forced-colors:active) { .sim-tabs button[aria-selected="true"], .sim-card { border:2px solid Highlight } }

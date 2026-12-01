@@ -1,0 +1,44 @@
+/* momentum.js: the welcome-back / opener bar above the study tools, the warm-up chip, the run dots by the slider. */
+
+.momentum-bar {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-bottom:8px; padding:9px 10px 9px 12px;
+  border:1px solid var(--line); border-inline-start:3px solid var(--indigo); border-radius:8px;
+  background:var(--raise); font-size:13px; line-height:19px; color:var(--ink);
+}
+.momentum-bar[hidden] { display:none }
+.momentum-bar > p { flex:1 1 300px; margin:0 }
+.momentum-bar .mo-tease { flex-basis:100%; order:1; padding:6px 10px; border-radius:6px; background:var(--inset); font-size:13.5px }
+.momentum-bar .mo-tease span { display:block; color:var(--ink2); font-size:11.5px; line-height:16px }
+.mo-actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+.mo-actions .primary, .mo-actions .ghost { min-height:30px; padding:4px 12px; font-size:12.5px }
+.mo-actions .text-button { font-size:12.5px }
+.momentum-bar[data-kind="moved"], .momentum-bar[data-kind="opener-done"] { border-inline-start-color:var(--ink2) }
+
+/* clean answers in a row, toward the next notch (three dots) */
+.run-dots { display:inline-flex; gap:3px; align-items:center; padding-inline-start:2px }
+.run-dots[hidden] { display:none }
+.run-dots span { width:6px; height:6px; border-radius:50%; border:1.5px solid var(--ink2) }
+.run-dots span.on { background:var(--ink); border-color:var(--ink) }
+
+@media (prefers-reduced-motion: no-preference) {
+  .run-dots span.new { animation:run-pop .35s ease-out }
+  @keyframes run-pop { from { transform:scale(.4) } 60% { transform:scale(1.35) } to { transform:scale(1) } }
+}
+@media (forced-colors:active) {
+  .momentum-bar { border-inline-start:3px solid Highlight }
+  .run-dots span.on { background:CanvasText }
+}
+
+/* lab.js: EEG sprint badge and thought probes */
+.lab-badge { color:#B3261E; border-color:currentColor }
+.lab-badge[hidden] { display:none }
+.lab-probe { max-width:520px; border:1px solid var(--line); border-radius:12px; background:var(--raise); color:var(--ink); padding:18px 20px }
+.lab-probe::backdrop { background:rgba(0,0,0,.35) }
+.lab-probe h2 { font-size:16px; margin:0 0 12px }
+.lab-probe-opts { display:grid; gap:6px }
+.lab-probe-opts button { text-align:left; padding:8px 12px; min-height:36px }
+.lab-probe-effort { margin:14px 0 0; font-size:13px; color:var(--ink2) }
+.lab-probe-effort span { display:inline-flex; gap:8px; margin:0 6px } .lab-probe-effort label { display:inline-flex; gap:3px; align-items:center }
+.lab-probe-opts button[aria-pressed="true"] { border-color:var(--indigo); box-shadow:inset 0 0 0 1px var(--indigo); font-weight:600 }
+.lab-probe-effort button { min-width:34px; min-height:32px }
+.lab-probe-effort small { display:block; margin-top:4px }

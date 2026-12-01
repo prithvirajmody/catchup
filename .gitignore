@@ -1,10 +1,12 @@
 # Personal data: never commit
+profile.json
 courses/
 calendar.json
 shortcuts.json
 CALENDAR.md
 app/sessions/
 app/cache/
+app/learning/
 app/server.log
 
 # Environments and vendored packages

@@ -70,7 +70,7 @@ function inLiteral(text, pos) {
 }
 function nameBefore(text, end) {
   const m = NAME_AT_END.exec(text.slice(0, end));
-  const sym = m && lookup(m[1]);
+  const sym = m && spaceTarget(m[1], end - m[0].length, end);
   return sym ? {start: end - m[0].length, sym} : null;
 }
 
@@ -114,6 +114,14 @@ input.addEventListener("input", e => {
 input.addEventListener("input", () => { if (!applying) updateSuggest(); });
 input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) hideSuggest(); }, 150));
 
+// Enter with suggestions open inserts the highlighted one instead of sending a half-typed \name. Capture phase,
+// so it runs before app.js's Enter-to-send listener on the same textarea.
+input.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  if (suggest.hidden || !sugg?.items.length) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  pickSuggest(sugg.i);
+}, true);
 input.addEventListener("keydown", e => {
   if (!suggest.hidden && sugg?.items.length && !e.isComposing) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); moveSuggest(e.key === "ArrowDown" ? 1 : -1); return; }
@@ -132,7 +140,7 @@ input.addEventListener("keydown", e => {
 });
 
 // ------------------------------------------------------------ live suggestions
-// Typing \inf shows the matching shortcuts above the composer: his own first, then exact, prefix, substring.
+// Typing \inf shows the matching shortcuts above the composer, the symbol he uses most first (see score()).
 const suggest = document.createElement("div");
 suggest.id = "sym-suggest";
 suggest.hidden = true;
@@ -140,20 +148,87 @@ document.getElementById("composer-box").before(suggest);
 input.setAttribute("aria-controls", "sym-suggest");
 let sugg = null;  // {start, end, items, i}
 
-function candidates(q) {
-  const lq = q.toLowerCase(), found = new Map();
-  const consider = (name, sym, mine) => {
+// ------------------------------------------------------------ usage ranking
+// "Most used" = how often he has sent the symbol (server: his own messages, recency-weighted with a 7-day
+// half-life, this course counting fully and other courses at 0.35), plus what this conversation is using now:
+// his messages in this session count twice more, and the last six messages and the draft add up to 6.
+// So \delta offers Δ first while he writes Δx and Δk all day, and moves δ up once phase differences take over.
+let USAGE = {}, usageKey = null, usageTimer = null;
+const appState = () => (typeof state !== "undefined" ? state : null);
+const usageKeyNow = () => { const st = appState(); return (st?.current?.id || "") + ":" + (st?.current?.messages?.length || 0); };
+async function loadUsage() {
+  usageKey = usageKeyNow();
+  try {
+    const r = await fetch("/api/symbols/usage", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({symbols: [...new Set([...Object.values(NAMES), ...Object.values(MINE)])]})});
+    if (r.ok) USAGE = (await r.json()).usage || {};
+  } catch { /* offline: match order still works */ }
+}
+function refreshUsageSoon() {
+  if (usageKeyNow() !== usageKey && !usageTimer) usageTimer = setTimeout(() => { usageTimer = null; loadUsage(); }, 250);
+}
+const BUILTIN_NAMES = {};   // symbol -> its built-in names, to count LaTeX like $\Delta k$ in tutor messages
+for (const [n, v] of Object.entries(NAMES)) (BUILTIN_NAMES[v] ||= []).push(n);
+const occurrences = (text, sym) => { let n = 0, i = text.indexOf(sym); while (i >= 0) { n++; i = text.indexOf(sym, i + sym.length); } return n; };
+function usageContext(skipStart, skipEnd) {
+  const st = appState(), msgs = st?.current?.messages || [];
+  const draft = skipStart == null ? input.value : input.value.slice(0, skipStart) + input.value.slice(skipEnd);
+  const recent = [...msgs.slice(-6).map(m => m.text || ""), draft];
+  const mine = msgs.filter(m => m.role === "user").map(m => m.text || "");
+  const latex = new Map();
+  for (const t of recent) for (const m of t.matchAll(/\\([A-Za-z]+)/g)) latex.set(m[1], (latex.get(m[1]) || 0) + 1);
+  return {course: st?.current?.course || st?.course || "", recent, mine, latex, memo: new Map()};
+}
+function score(sym, ctx) {
+  if (ctx.memo.has(sym)) return ctx.memo.get(sym);
+  let used = 0;
+  for (const [c, v] of Object.entries(USAGE[sym] || {})) used += c === ctx.course ? v : 0.35 * v;
+  const session = ctx.mine.reduce((n, t) => n + occurrences(t, sym), 0);
+  let recent = ctx.recent.reduce((n, t) => n + occurrences(t, sym), 0);
+  for (const name of BUILTIN_NAMES[sym] || []) recent += ctx.latex.get(name) || 0;
+  const v = used + 2 * session + Math.min(recent, 6);
+  ctx.memo.set(sym, v);
+  return v;
+}
+function entries() {   // his own shortcuts, then the built-ins he hasn't overridden
+  return [...Object.entries(MINE).map(([n, v]) => [n, v, true]),
+          ...Object.entries(NAMES).filter(([n]) => !Object.hasOwn(MINE, n)).map(([n, v]) => [n, v, false])];
+}
+// What Space (or Tab with no list) turns a complete \name into. Typed with a capital, it's that exact name. All
+// lowercase, every name that matches ignoring case competes on use: \delta gives Δ if he uses Δ more than δ.
+function spaceTarget(q, skipStart, skipEnd, ctx) {
+  if (q !== q.toLowerCase()) return lookup(q);
+  const opts = entries().filter(([n]) => n.toLowerCase() === q);
+  if (!opts.length) return null;
+  ctx ||= usageContext(skipStart, skipEnd);
+  opts.sort((a, b) => score(b[1], ctx) - score(a[1], ctx) || (b[0] === q) - (a[0] === q) || b[2] - a[2]);
+  return opts[0][1];
+}
+function candidates(q, skipStart, skipEnd) {
+  const lq = q.toLowerCase(), upper = q !== lq, found = new Map();
+  for (const [name, sym, mine] of entries()) {
     const ln = name.toLowerCase();
-    let rank = name === q ? 0 : ln === lq ? 1 : ln.startsWith(lq) ? 2 : lq.length > 1 && ln.includes(lq) ? 3 : -1;
-    if (rank < 0) return;
-    if (mine) rank -= 0.5;
+    const rank = name === q ? 0 : ln === lq ? 1 : ln.startsWith(lq) ? 2 : lq.length > 1 && ln.includes(lq) ? 3 : -1;
+    if (rank < 0) continue;
     const cur = found.get(sym);
-    if (!cur) found.set(sym, {sym, names: [name], mine, rank, len: name.length});
-    else { if (!cur.names.includes(name)) cur.names.push(name); cur.rank = Math.min(cur.rank, rank); cur.len = Math.min(cur.len, name.length); cur.mine ||= mine; }
-  };
-  for (const [n, v] of Object.entries(MINE)) consider(n, v, true);
-  for (const [n, v] of Object.entries(NAMES)) consider(n, v, false);
-  return [...found.values()].sort((a, b) => a.rank - b.rank || a.len - b.len).slice(0, 6);
+    if (!cur) found.set(sym, {sym, names: [name], mine, rank, len: name.length, cased: name.startsWith(q)});
+    else {
+      if (!cur.names.includes(name)) cur.names.push(name);
+      cur.rank = Math.min(cur.rank, rank); cur.len = Math.min(cur.len, name.length); cur.mine ||= mine; cur.cased ||= name.startsWith(q);
+    }
+  }
+  const ctx = usageContext(skipStart, skipEnd);
+  const items = [...found.values()];
+  items.forEach(it => { it.score = score(it.sym, ctx); it.names.sort((a, b) => (b.toLowerCase().startsWith(lq)) - (a.toLowerCase().startsWith(lq)) || a.length - b.length); });
+  // Names that start with what he typed come first; a capital he typed is respected; then most used; then the
+  // closest name (exact, then shortest), his own shortcuts breaking ties.
+  items.sort((a, b) => (a.rank === 3) - (b.rank === 3) || (upper ? b.cased - a.cased : 0) || b.score - a.score ||
+                       a.rank - b.rank || b.mine - a.mine || a.len - b.len);
+  const top = items.slice(0, 6);
+  const target = spaceTarget(q, skipStart, skipEnd, ctx);
+  if (target && !top.some(it => it.sym === target)) { const t = items.find(it => it.sym === target); if (t) top[top.length - 1] = t; }
+  top.forEach(it => { it.space = it.sym === target; });
+  return top;
 }
 function hideSuggest() {
   suggest.hidden = true; suggest.replaceChildren(); sugg = null;
@@ -162,9 +237,10 @@ function hideSuggest() {
 function renderSuggest() {
   suggest.setAttribute("role", "listbox");
   suggest.setAttribute("aria-label", "Matching shortcuts");
+  const keys = it => [sugg.items.indexOf(it) === sugg.i ? "Tab" : "", it.space ? "Space" : ""].filter(Boolean).join(" · ");
   suggest.innerHTML = sugg.items.map((it, i) => `<div class="sug${i === sugg.i ? " on" : ""}" role="option" id="sug-${i}" aria-selected="${i === sugg.i}" data-i="${i}">
-    <span class="sug-sym">${escHtml(it.sym)}</span><span class="sug-names">${it.names.slice(0, 3).map(n => "\\" + escHtml(n)).join("  ")}</span>${it.mine ? '<span class="sug-mine">yours</span>' : ""}</div>`).join("") +
-    `<p class="sug-help">Tab inserts · ↑↓ choose · Space after a full name also works</p>`;
+    <span class="sug-sym">${escHtml(it.sym)}</span><span class="sug-names">${it.names.slice(0, 3).map(n => "\\" + escHtml(n)).join("  ")}</span>${it.mine ? '<span class="sug-mine">yours</span>' : ""}${keys(it) ? `<span class="sug-keys">${keys(it)}</span>` : ""}</div>`).join("") +
+    `<p class="sug-help">Most used first · Tab or Enter inserts the highlighted one · ↑↓ choose</p>`;
   suggest.hidden = false;
   input.setAttribute("aria-expanded", "true");
   input.setAttribute("aria-activedescendant", "sug-" + sugg.i);
@@ -174,7 +250,8 @@ function updateSuggest() {
   if (pos !== input.selectionEnd || inLiteral(input.value, pos)) { if (sugg) hideSuggest(); return; }
   const m = NAME_AT_END.exec(input.value.slice(0, pos));
   if (!m) { if (sugg) hideSuggest(); return; }
-  const items = candidates(m[1]);
+  refreshUsageSoon();
+  const items = candidates(m[1], pos - m[0].length, pos);
   if (!items.length) { hideSuggest(); return; }
   sugg = {start: pos - m[0].length, end: pos, items, i: 0};
   renderSuggest();
@@ -358,5 +435,5 @@ document.addEventListener("keydown", e => {
   e.preventDefault();
   togglePanel(true);
 });
-loadMine();
+loadMine().then(loadUsage);
 })();

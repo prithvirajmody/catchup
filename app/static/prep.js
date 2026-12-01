@@ -138,10 +138,12 @@ function renderPrep(el) {
         <ul class="prep-legend" aria-label="Status key">${PREP_ORDER.map(k => `<li class="${PREP_STATUS[k].cls}">${prepIcon(k)}${esc(PREP_STATUS[k].label)}</li>`).join("")}</ul>
       </div>
     </section>` +
+    (typeof coachCards === "function" ? coachCards(state.plan, true) : "") +
     (m.columns.length ? prepTimeline(m) : "") +
     prepByLecture(m) +
     `<details class="prep-table"><summary>Show every concept as a table</summary><div id="prep-table-body"></div></details></div>`;
   $("#prep-refresh").onclick = safeAction(async () => { await refreshPrep(); announce("Exam prep refreshed from the roadmap."); });
+  window.coachWire?.(el);
   $(".prep-table", el).addEventListener("toggle", e => { if (e.target.open) $("#prep-table-body").innerHTML = prepTable(m); });
   requestAnimationFrame(() => {
     fitPrepSegments();
@@ -195,7 +197,7 @@ function prepByLecture(m) {
     const done = cs.filter(c => c.key === "mastered").length;
     return `<div class="prep-lec" data-lane>
       <div class="prep-lec-head" role="group" data-nav data-key="lec${i}:head" tabindex="${i === 0 ? 0 : -1}" aria-label="${esc(`${l.lec || ""} ${l.name}${l.when ? ", " + l.when : ""}. ${done} of ${cs.length} mastered`)}">
-        <span class="pl-id">${esc(l.lec)}</span><span class="pl-name">${esc(l.name)}${l.when ? `<small>${esc(l.when)}</small>` : ""}</span><span class="pl-tally">✓ ${done}/${cs.length}</span>
+        <span class="pl-id">${esc(l.lec)}</span><span class="pl-name">${esc(l.name)}${l.when ? `<small>${esc(l.when)}</small>` : ""}</span><span class="pl-tally">✓ ${done}/${cs.length}</span>${window.bossBadgeFor?.(l.lec, l.name) || ""}
       </div>
       <div class="prep-mini">${cs.map(c => prepChip(c, `lec${i}`, true)).join("")}</div></div>`;
   }).join("");

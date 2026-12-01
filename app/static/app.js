@@ -49,7 +49,7 @@ function extractBlocks(src) {
     const k = src.lastIndexOf("```");
     tail = src.slice(k); src = src.slice(0, k);
   }
-  src = src.replace(/```(plot|mermaid|svg)[^\n]*\n([\s\S]*?)```/g, (_, lang, code) => {
+  src = src.replace(/```(plot|mermaid|svg|sim)[^\n]*\n([\s\S]*?)```/g, (_, lang, code) => {
     blocks.push({ lang, code: code.trim() });
     return `\n\n<div class="ph-block" data-i="${blocks.length - 1}"></div>\n\n`;
   });
@@ -80,8 +80,10 @@ function tex(m) {
   catch (e) { return `<code>${esc(m.t)}</code>`; }
 }
 
+// The tutor's hidden score line (<!-- check: right -->, momentum.js) never shows, even half-streamed.
+const stripChecks = s => String(s ?? "").replace(/<!--\s*check\s*:[\s\S]*?-->/gi, "").replace(/<!--\s*(?:c(?:h(?:e(?:c(?:k[\s\S]*)?)?)?)?)?$/i, "");
 function renderMarkdown(el, src) {
-  const [s1, blocks] = extractBlocks(src || "");
+  const [s1, blocks] = extractBlocks(stripChecks(src));
   const [s2, maths] = protectMath(s1);
   let html = DOMPurify.sanitize(marked.parse(s2, { gfm: true, breaks: false }));
   html = html.replace(/<p>\s*@@M(\d+)@@\s*<\/p>/g, (_, i) => maths[+i].display ? tex(maths[+i]) : `<p>${tex(maths[+i])}</p>`)
@@ -110,18 +112,28 @@ function renderMarkdown(el, src) {
   $$("a", el).forEach(a => { a.target = "_blank"; a.rel = "noopener"; });
 }
 
+// Interactive plots keep their DOM node (and its zoom, sliders and hover state) across the re-renders that
+// streaming and refreshes cause; a node already showing elsewhere gets a fresh twin.
+const plotNodes = new Map();
 function renderBlock(div, b) {
   const key = b.lang + "\u0000" + b.code;
   div.className = "fig fig-" + b.lang;
-  if (blockCache.has(key)) { div.innerHTML = blockCache.get(key); return; }
   const fail = e => { div.innerHTML = `<div class="fig-err">Couldn't draw this ${b.lang} (${esc(e.message || e)})</div><pre><code>${esc(b.code)}</code></pre>`; };
+  if (b.lang === "plot") {
+    try {
+      let node = plotNodes.get(key);
+      if (!node || node.isConnected) { node = Plot.render(JSON.parse(b.code)); plotNodes.set(key, node); }
+      div.replaceChildren(node);
+    } catch (e) { fail(e); }
+    return;
+  }
+  if (b.lang === "sim") {   // sim.js: a card that opens the simulation room on this spec
+    try { window.simCard ? window.simCard(div, b.code) : fail(new Error("the simulation room isn't loaded")); } catch (e) { fail(e); }
+    return;
+  }
+  if (blockCache.has(key)) { div.innerHTML = blockCache.get(key); return; }
   try {
-    if (b.lang === "plot") {
-      const spec = JSON.parse(b.code);
-      const svg = plotSVG(spec);
-      svg.setAttribute("aria-label", spec.title || `${spec.ylabel || "Value"} plotted against ${spec.xlabel || "x"}: ${(spec.fns || []).map(f=>f.label || f.f).join(", ")}`);
-      div.replaceChildren(svg); blockCache.set(key, div.innerHTML);
-    } else if (b.lang === "svg") {
+    if (b.lang === "svg") {
       const clean = DOMPurify.sanitize(b.code, { USE_PROFILES: { svg: true, svgFilters: true } });
       if (!clean.trim()) throw new Error("empty after sanitizing");
       div.innerHTML = clean; blockCache.set(key, clean);
@@ -153,10 +165,12 @@ function renderSide() {
   if ($("#nav-dialog").open) renderMobileNav();
 }
 async function refreshSide() {
-  [state.courses,state.sessions]=await Promise.all([api("/api/courses"),api("/api/sessions")]);
+  [state.courses,state.sessions,state.profile]=await Promise.all([api("/api/courses"),api("/api/sessions"),api("/api/profile").catch(()=>({}))]);
+  if(!localStorage.getItem("catchup:preferences")&&MODELS[state.profile?.engine])state.preferences={engine:state.profile.engine,model:MODELS[state.profile.engine][0][0]};
   renderSide();
 }
 function renderMobileNav() { $("#mobile-nav").innerHTML=`<button class="primary wide" data-new>${icon("plus")}New study session</button><button class="search-trigger" data-search>${icon("search")}Commands and search</button><a class="week-link" href="#calendar">${icon("calendar")}<span>This week</span><small>All courses, one plan</small></a><div class="side-section"><h2>My courses</h2></div>${courseLinks()}<div class="side-section"><h2>Recent sessions</h2><button class="text-button" data-search>All</button></div>${sessionLinks()}<div class="side-bottom"><label for="mobile-theme">Color theme</label><select id="mobile-theme"><option value="system">System theme</option><option value="light">Light theme</option><option value="dark">Dark theme</option></select></div>`;
+  $("#mobile-nav").insertAdjacentHTML("afterbegin", '<button class="ghost wide" data-learn>Learn something new</button>');
   $("#mobile-theme").value=state.theme;
   $("#mobile-theme").onchange=e=>{state.theme=e.target.value;applyTheme();};
 }
@@ -203,9 +217,9 @@ async function openSession(sid) {
   if(state.running) {if(state.current)history.replaceState(null,"",`#${state.current.id}`);return;}
   saveDraft();const route=++state.route; const s=await api("/api/session/"+encodeURIComponent(sid));
   if(route!==state.route)return;
-  state.current=s;state.course=s.course;state.view="session";resetFilters();restoreDraft();
-  renderMessages();updateHeader();renderSide();setView("session",false);
-  loadCalendar().then(()=>{if(state.current?.id===s.id)renderFocus();}).catch(()=>{});
+  state.current=s;state.course=s.course;state.view="session";resetFilters();restoreDraft();restoreStep();
+  renderMessages();updateHeader();renderSide();setView("session",false);window.coachOpen?.();window.momentumOpen?.();window.bossOpen?.();
+  loadCalendar().then(()=>{if(state.current?.id===s.id){renderFocus();window.momentumOpen?.();}}).catch(()=>{});
   await loadResources(); if(route!==state.route)return;
   if(state.jumpIndex!==null){jumpToMessage(state.jumpIndex);state.jumpIndex=null;} else scrollDown(true);
   if(state.ready)$("#view-heading").focus({preventScroll:true});
@@ -251,6 +265,7 @@ function setView(view,focus=true) {
   $("#composer").hidden=view!=="session"||!state.current;
   renderFocus();renderPrepWidget();hidePrepTip();
   if(view!=="session")renderWorkspace();else renderWelcome();
+  window.sheetSync?.();
   if(view==="prep")refreshPrep().catch(e=>showError(e.message)); // re-read roadmap.md every time the view opens
   if(focus){if(view==="session")$("#chat").focus({preventScroll:true});else $("#workspace h2")?.focus({preventScroll:true});}
 }
@@ -273,7 +288,9 @@ function renderWelcome() {
   if(state.current?.messages.length){el.replaceChildren();return;}
   if(!state.course){
     $("#msgs").replaceChildren();
-    el.innerHTML=`<h2>Pick up where you left off.</h2><p>Your lecture notes, a clear path through them, and a tutor who takes it one question at a time.</p><div class="welcome-courses">${state.courses.map(c=>`<a class="welcome-course" href="#course/${c.slug}"><strong>${esc(c.title)}</strong><span>${esc(c.name)}<br>${c.counts.mastered} of ${totalFor(c)} concepts mastered</span></a>`).join("")}</div>`;return;
+    const first=esc((state.profile?.name||"").split(" ")[0]);
+    if(!state.courses.length){el.innerHTML=`<h2>${first?`Welcome, ${first}.`:"Welcome to Catch-up."}</h2><p>No courses yet. In a terminal in the Catch-up folder, run <code>./catchup setup</code> to sign in to Canvas and pick your courses, or <code>./catchup sync</code> to pull new lecture files. Then reload this page.</p>`;return;}
+    el.innerHTML=`<h2>Pick up where you left off${first?`, ${first}`:""}.</h2><p>Your lecture notes, a clear path through them, and a tutor who takes it one question at a time.</p><div class="welcome-courses">${state.courses.map(c=>`<a class="welcome-course" href="#course/${c.slug}"><strong>${esc(c.title)}</strong><span>${esc(c.name)}<br>${c.counts.mastered} of ${totalFor(c)} concepts mastered</span></a>`).join("")}</div>`;return;
   }
   const c=courseInfo();
   el.innerHTML=`<h2>${state.current?"What are we working on?":"Ready when you are."}</h2><p>${state.current?"Choose a starting point below or write your own question. Your tutor will use your course notes and saved progress.":`Start a session for ${esc(c?.title)} or explore the study plan and materials first.`}</p><button class="primary" id="intro-start">${state.current?"Choose a study mode":"Start a study session"}</button>`;
@@ -286,6 +303,7 @@ function addMessage(m,index,live=false) {
   div.innerHTML=`<div class="msg-label">${m.role==="user"?"You":`${icon("book")}Tutor`}</div>`;
   if(m.role==="user"){
     const bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=m.text;div.append(bubble);
+    (m.files||[]).forEach(f=>{const a=document.createElement("a");a.className="file-chip";a.href=f.url||uploadUrl(f.path);a.target="_blank";a.rel="noopener";a.innerHTML=icon("file");const t=document.createElement("span");t.textContent=f.name||f.path.split("/").pop();a.append(t);bubble.append(a);});
     (m.images||[]).forEach((p,i)=>{const b=document.createElement("button");b.className="image-button";b.setAttribute("aria-label",`Enlarge attached work ${i+1}`);const img=document.createElement("img");img.src=uploadUrl(p);img.alt=`Attached work ${i+1}`;img.className="thumb";b.append(img);b.onclick=()=>openLightbox(img.src,img.alt);bubble.append(b);});
   } else {
     const md=document.createElement("div");md.className="md";div.append(md);renderMarkdown(md,m.text);
@@ -300,7 +318,7 @@ function addMessageActions(div,m,index) {
   const key=savedKey(state.current.id,index), saved=state.saved.some(s=>s.key===key);
   const tools=document.createElement("div");tools.className="message-actions";
   tools.innerHTML=`<button class="text-button" data-copy>${icon("copy")}Copy</button><button class="text-button" data-save aria-pressed="${saved}">${icon("save")}${saved?"Saved":"Save for review"}</button>`;
-  $("[data-copy]",tools).onclick=safeAction(async()=>{await navigator.clipboard.writeText(m.text);announce("Copied explanation.");});
+  $("[data-copy]",tools).onclick=safeAction(async()=>{await navigator.clipboard.writeText(stripChecks(m.text).trim());announce("Copied explanation.");});
   $("[data-save]",tools).onclick=()=>{
     if(state.saved.some(s=>s.key===key))state.saved=state.saved.filter(s=>s.key!==key);
     else state.saved.push({key,session:state.current.id,index,course:state.course,text:m.text,title:state.current.title||"Study session",savedAt:Date.now()});
@@ -352,7 +370,7 @@ function renderConcepts() {
     const concepts=l.concepts.filter(c=>(state.planStatus==="all"||c.status.startsWith(state.planStatus))&&`${c.id} ${c.title} ${l.title}`.toLowerCase().includes(q));
     count+=concepts.length;if(!concepts.length)return "";
     const source=l.source.match(/files\/(\d+)_/);const sourceLink=source?`<a href="/file/${state.course}/${source[1]}" target="_blank" rel="noopener">Open lecture notes ↗</a>`:"";
-    return `<section class="lecture"><h3>${esc(l.title)}</h3><p class="lecture-source">${sourceLink}</p>${concepts.map(c=>`<div class="concept"><span class="concept-id">${esc(c.id)}</span><div><div class="concept-title">${esc(c.title)}</div><div class="concept-meta"><span>Pages ${esc(c.pages||"not listed")}</span>${c.prerequisites&&c.prerequisites!=="—"?`<span>Builds on ${esc(c.prerequisites)}</span>`:""}</div></div><div class="concept-actions">${statusChip(c.status)}${c.status==="no notes yet"?"":`<button class="ghost" data-concept="${esc(c.id)}">Study this</button>`}</div></div>`).join("")}</section>`;
+    return `<section class="lecture"><h3>${esc(l.title)}${window.bossBadge?.(l)||""}</h3><p class="lecture-source">${sourceLink}</p>${concepts.map(c=>`<div class="concept"><span class="concept-id">${esc(c.id)}</span><div><div class="concept-title">${esc(c.title)}</div><div class="concept-meta"><span>Pages ${esc(c.pages||"not listed")}</span>${c.prerequisites&&c.prerequisites!=="—"?`<span>Builds on ${esc(c.prerequisites)}</span>`:""}</div></div><div class="concept-actions">${statusChip(c.status)}${c.status==="no notes yet"?"":`<button class="ghost" data-concept="${esc(c.id)}">Study this</button>`}</div></div>`).join("")}</section>`;
   }).join("");
   box.innerHTML=`<div class="result-count" role="status">${count} ${count===1?"concept":"concepts"}</div>`+(lectures||emptyPanel("No concepts found.","Try another search or choose All statuses."));
   $$('[data-concept]',box).forEach(b=>b.onclick=()=>studyConcept(b.dataset.concept));
@@ -363,7 +381,8 @@ function studyConcept(id) {
 }
 
 function renderProgress(el) {
-  el.innerHTML=pageHead("Progress & misconceptions","What your tutor recorded: the ideas you’ve mastered, what needs practice, and where to resume.",'<button class="ghost" id="progress-refresh">Refresh</button>')+`<p class="help">Progress updates through your tutor’s mastery checks. Use Wrap up to record a recap before leaving.</p><div class="md" id="progress-doc"></div>`;
+  el.innerHTML=pageHead("Progress & misconceptions","What your tutor recorded: the ideas you’ve mastered, what needs practice, and where to resume.",'<button class="ghost" id="progress-refresh">Refresh</button>')+`<p class="help">Progress updates through your tutor’s mastery checks. Use Wrap up to record a recap before leaving.</p>${typeof coachCards==="function"?coachCards(state.plan):""}<div class="md" id="progress-doc"></div>`;
+  window.coachWire?.(el);
   renderMarkdown($("#progress-doc"),state.progress||"_No progress recorded yet. Start a session and your tutor will record what you learn._");
   $("#progress-refresh").onclick=safeAction(async()=>{await refreshSide();await loadResources();announce("Progress refreshed.");});
 }
@@ -402,7 +421,7 @@ function studyModes(){const name=courseTitle(state.course);return [
 function openModes(){if(!state.current)return openNew(state.course);$("#study-modes").innerHTML=studyModes().map(([label,detail],i)=>`<button class="mode-button" data-mode="${i}"><strong>${label}</strong><span>${detail}</span></button>`).join("");modal("#modes-dialog");}
 $("#study-modes").onclick=e=>{const b=e.target.closest('[data-mode]');if(b){$("#modes-dialog").close();preparePrompt(studyModes()[+b.dataset.mode][2]);}};
 $("#btn-modes").onclick=openModes;
-const prompts={hint:"Give me a hint for the current question without doing the step for me.",smaller:"Break the current question into a smaller step. Ask me just that one step.",explain:"Explain the current idea another way, using a simple example from my course notes. Then ask me one question."};
+const prompts={graph:"Show me this graphically: an interactive plot or a quick sketch, then ask me one question about it.",hint:"Give me a hint for the current question without doing the step for me.",smaller:"Break the current question into a smaller step. Ask me just that one step.",explain:"Explain the current idea another way, using a simple example from my course notes. Then ask me one question."};
 $$('[data-prompt]').forEach(b=>b.onclick=()=>preparePrompt(prompts[b.dataset.prompt],true));
 function preparePrompt(text,append=false){
   if(!state.current){openNew(state.course,text);return;}
@@ -435,12 +454,22 @@ function openSearch(){renderSearch();modal("#search-dialog");$("#search-input").
 function commands(){
   const next=typeof calNow==="function"?calNow()?.block:null;
   return [
+    ["Learn something new","Turn an interest into a finishable course",()=>window.learningOpen?.()],
     ["Open This week","",()=>{location.hash="calendar";}],
     focusRunning()?["End focus block","",()=>stopFocus()]:["Start focus block",`${focusLength()} min`,()=>startFocus()],
     ["Start 25-min focus block","",()=>startFocus(25)],["Start 50-min focus block","",()=>startFocus(50)],
     ["Take a break","",()=>startBreak()],
     ["Rebalance today","Re-plan today from current progress",()=>calPost("/api/calendar/rebalance",{},"Today re-planned from your current progress.")],
     ...(next?[["Switch to next block",`${next.course_title} ${next.title}`,()=>calStart(next)]]:[]),
+    ...(state.current?[["Take an aside","Build this up from the basics, then come back",()=>window.coachAside?.("aside")],["Quick revision","Recap what this needs, then keep practising",()=>window.coachAside?.("revision")],["Give me a hint","",()=>preparePrompt(prompts.hint,true)],["Smaller step","This question only",()=>preparePrompt(prompts.smaller,true)],["Explain differently","",()=>preparePrompt(prompts.explain,true)]]:[]),
+    ...(window.sheetCommands?.()||[]),
+    ...(window.momentumCommands?.()||[]),
+    ...(window.lightningCommands?.()||[]),
+    ...(window.recapCommands?.()||[]),
+    ...(window.bossCommands?.()||[]),
+    ...(window.simCommands?.()||[]),
+    ["Suggest an app change","Logged to the app wishlist; doesn't interrupt studying",()=>window.coachWishlist?.(true)],["Open app wishlist","",()=>window.coachWishlist?.(false)],
+    ...(state.current?[["Smaller step size",`Now ${stepLevel()} of 5 · ${STEPS[stepLevel()-1][0]}`,()=>setStep(stepLevel()-1,true)],["Bigger step size",`Now ${stepLevel()} of 5 · ${STEPS[stepLevel()-1][0]}`,()=>setStep(stepLevel()+1,true)]]:[]),
     ...(state.current?[["Add shortcut","Your own \\name → text",()=>{setView("session",false);window.openShortcutEditor?.();}],["Wrap up","Save progress and the next question",()=>$("#btn-wrap").click()]]:[]),
     [celebrationsOn()?"Turn celebrations off":"Turn celebrations on","",()=>toggleCelebrations()],
   ];
@@ -460,9 +489,25 @@ $("#btn-options").onclick=()=>{const s=state.current;$("#rename-input").value=s.
 $("#rename-form").onsubmit=async e=>{e.preventDefault();try{const s=await api(`/api/session/${state.current.id}/rename`,{title:$("#rename-input").value});state.current.title=s.title;await refreshSide();renderFocus();announce("Session renamed.");$("#options-dialog").close();}catch(err){$("#rename-error").textContent=err.message;}};
 $("#btn-export").onclick=safeAction(async()=>{
   const s=await api(`/api/session/${state.current.id}`);
-  const text=`# ${s.title||courseTitle(s.course)+" study session"}\n\nCourse: ${courseTitle(s.course)}\nTutor: ${s.engine} ${s.model||""}\n\n`+s.messages.map(m=>`## ${m.role==="user"?"You":"Tutor"}\n\n${m.text||""}${(m.images||[]).map(p=>`\n\n![Attached work](${new URL(uploadUrl(p),location.origin).href})`).join("")}`).join("\n\n---\n\n");
+  const text=`# ${s.title||courseTitle(s.course)+" study session"}\n\nCourse: ${courseTitle(s.course)}\nTutor: ${s.engine} ${s.model||""}\n\n`+s.messages.map(m=>`## ${m.role==="user"?"You":"Tutor"}\n\n${m.text||""}${(m.images||[]).map(p=>`\n\n![Attached work](${new URL(uploadUrl(p),location.origin).href})`).join("")}${(m.files||[]).map(f=>`\n\n[${f.name||"Attached file"}](${new URL(f.url||uploadUrl(f.path),location.origin).href})`).join("")}`).join("\n\n---\n\n");
   const url=URL.createObjectURL(new Blob([text],{type:"text/markdown;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=`catchup-${s.course}-${s.id}.md`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);announce("Conversation exported.");
 });
+// Step size: how big each teaching step is, from building it up (1) to the whole concept at once (5).
+// The level is per session (default 3, the middle), kept in this browser and sent with every turn.
+const STEPS=[["Tiny steps","Builds it up from the basics, with pictures, one small move at a time."],
+  ["Guided","States the idea outright first, then small steps that use it."],
+  ["Balanced","One new idea and one question per turn (the usual)."],
+  ["Big steps","Assumes the basics; whole multi-part problems."],
+  ["One shot","The whole concept in one go, then a full exam-style problem."]];
+const DEFAULT_STEP=3;
+function stepLevel(){const v=+$("#step-range").value;return v>=1&&v<=5?v:DEFAULT_STEP;}
+function showStep(){const v=stepLevel(),[name,detail]=STEPS[v-1];$("#step-name").textContent=name;$("#step-range").setAttribute("aria-valuetext",`${v} of 5, ${name}: ${detail}`);$("#step-size").title=`${name}: ${detail} Applies from your next message.`;}
+function setStep(v,announceIt=false){v=Math.min(5,Math.max(1,Math.round(v)));$("#step-range").value=v;showStep();
+  if(state.current)writeLocal("step:"+state.current.id,v);
+  if(announceIt)announce(`Step size ${v} of 5 · ${STEPS[v-1][0]}: ${STEPS[v-1][1]} Applies from your next message.`);}
+function restoreStep(){const saved=state.current?readLocal("step:"+state.current.id,null):null;setStep(saved??state.current?.step??DEFAULT_STEP);}
+$("#step-range").addEventListener("input",showStep);
+$("#step-range").addEventListener("change",()=>setStep(stepLevel(),true));
 // Streaming keeps the current response attached to its own session.
 let timer=null;
 function setRunning(on,label="Thinking…") {
@@ -473,30 +518,33 @@ function setRunning(on,label="Thinking…") {
   clearInterval(timer);$("#status-time").textContent="";
   if(on){const started=Date.now();$("#status-text").textContent=label;timer=setInterval(()=>$("#status-time").textContent=Math.round((Date.now()-started)/1000)+"s",1000);}
 }
-async function send(explicit) {
+async function send(explicit,extra={}) {
   const text=(explicit??$("#input").value).trim();
   if(state.running)return showError("Wait for the response to finish, or stop it first.");
-  if(state.uploading)return showError("Your photo is still uploading. Send when it finishes.");
+  if(state.uploading)return showError("Your file is still uploading. Send when it finishes.");
   if(!state.current||(!text&&!state.pending.length)){ $("#input").focus();return; }
   const s=state.current, sid=s.id;
-  const images=explicit?[]:state.pending.map(p=>p.path);
+  const images=explicit?[]:state.pending.filter(p=>p.kind!=="file").map(p=>p.path);
+  const files=explicit?[]:state.pending.filter(p=>p.kind==="file").map(p=>({path:p.path,name:p.name,text:p.text||null,url:p.url}));
   const attachmentDraft=state.pending.map(p=>({...p}));
   if(explicit===undefined){$("#input").value="";state.pending=[];renderPending();autosize();saveDraft();}
-  const user={role:"user",text,images,ts:Date.now()/1000};let index=s.messages.length;s.messages.push(user);addMessage(user,index++);
+  window.momentumSending?.();window.labSending?.(text);
+  const user={role:"user",text,images,files,ts:Date.now()/1000};let index=s.messages.length;s.messages.push(user);addMessage(user,index++);
   const live=addMessage({role:"tutor",text:""},index,true),md=$(".md",live);renderWelcome();scrollDown(true);
   setRunning(true,`${s.engine==="codex"?"Codex":"Claude"} is thinking…`);
-  let acc="",dirty=false,err=null,doneReceived=false;
+  let acc="",dirty=false,err=null,doneReceived=false,doneEv=null;
   const paint=()=>{if(!dirty)return;const chat=$("#chat"),following=chat.scrollHeight-chat.scrollTop-chat.clientHeight<200;renderMarkdown(md,acc);dirty=false;if(following)scrollDown(true);else updateLatest();};
   const painter=setInterval(paint,100);
   try{
-    const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session:sid,text,images})});
+    const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session:sid,text,images,files,step:stepLevel(),aside:state.pendingAside||undefined,auto_step:window.momentumAuto?.()??true,...extra})});
     if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||`Request failed (${r.status}).`);
+    if(state.pendingAside){s.aside={kind:state.pendingAside};state.pendingAside=null;window.coachOpen?.();}
     const reader=r.body.getReader(),dec=new TextDecoder();let buf="";
     for(;;){const {value,done}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let k;
       while((k=buf.indexOf("\n\n"))>=0){const line=buf.slice(0,k);buf=buf.slice(k+2);if(!line.startsWith("data: "))continue;const ev=JSON.parse(line.slice(6));
         if(ev.t==="delta"){acc+=ev.text;dirty=true;if($("#status-text").textContent!=="Writing…")$("#status-text").textContent="Writing…";}
         else if(ev.t==="status")$("#status-text").textContent=ev.text;
-        else if(ev.t==="done"){doneReceived=true;err=ev.error;}
+        else if(ev.t==="done"){doneReceived=true;err=ev.error;doneEv=ev;}
       }
     }
     if(!doneReceived)throw new Error("The connection ended before the tutor finished. Checking saved history…");
@@ -507,7 +555,7 @@ async function send(explicit) {
   if(fresh?.running){$("#status-text").textContent="Reconnecting to the saved session…";recoverTurn(sid);return;}
   if(fresh){state.current=fresh;}else if(acc){s.messages.push({role:"tutor",text:acc});}
   if(acc)addMessageActions(live,{text:acc},index);
-  setRunning(false);updateHeader();
+  setRunning(false);updateHeader();window.coachAfterTurn?.(doneEv);window.momentumAfterTurn?.(doneEv);window.labAfterTurn?.(doneEv);window.bossAfterTurn?.(doneEv);window.simAfterTurn?.(doneEv);window.sheetSync?.();
   if(err){
     const box=document.createElement("div");box.className="err";box.setAttribute("role","alert");
     const detail=document.createElement("span");detail.textContent=err;box.append(detail);
@@ -524,41 +572,43 @@ async function recoverTurn(sid) {
       const s=await api(`/api/session/${sid}`);state.current=s;
       if(s.running){setTimeout(poll,2000);return;}
       const c=$("#chat"),following=c.scrollHeight-c.scrollTop-c.clientHeight<200;
-      setRunning(false);renderMessages();updateHeader();if(following)scrollDown(true);
+      setRunning(false);renderMessages();updateHeader();window.momentumAfterTurn?.(null);window.bossAfterTurn?.(null);if(following)scrollDown(true);
       await refreshSide();await loadResources();announce("Session recovered. Your tutor’s reply is saved.");
     }catch{ $("#status-text").textContent="Connection lost. Retrying the saved session…";setTimeout(poll,4000); }
   };setTimeout(poll,1500);
 }
 $("#btn-send").onclick=safeAction(()=>send());
 $("#btn-stop").onclick=safeAction(async()=>{await api("/api/stop",{session:state.current.id});$("#status-text").textContent="Stopping response…";});
-$("#btn-wrap").onclick=safeAction(()=>send("Let's stop here. Update progress.md and the roadmap statuses, then give me a three-line recap: what I nailed, what's shaky, and where we resume. End with one line that starts with \"Next question:\" and holds the exact question I'll start with next time (don't answer it)."));
+$("#btn-wrap").onclick=safeAction(()=>send("Let's stop here. Update progress.md and the roadmap statuses, then give me a three-line recap: what I nailed, what's shaky, and where we resume. End with one line that starts with \"Next question:\" and holds the exact question I'll start with next time (don't answer it), then one line that starts with \"Next time:\": a one-sentence puzzle about where that question leads, in words I already know, left unanswered."));
 const input=$("#input");
 function autosize(){input.style.height="auto";input.style.height=Math.min(input.scrollHeight,180)+"px";}
 input.addEventListener("input",()=>{autosize();saveDraft();});
 input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();safeAction(()=>send())();}});
-// Photos can be picked, pasted, or dropped; pending work survives a reload.
+// Any file can be picked, pasted, or dropped (photos, PDFs, Word, slides, sheets, code); pending files survive a reload.
 $("#btn-attach").onclick=()=>$("#file").click();
 $("#file").onchange=e=>{[...e.target.files].forEach(file=>safeAction(()=>upload(file))());e.target.value="";};
-input.addEventListener("paste",e=>{const images=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith("image/"));if(images.length){e.preventDefault();images.forEach(i=>safeAction(()=>upload(i.getAsFile()))());}});
+input.addEventListener("paste",e=>{const files=[...(e.clipboardData?.files||[])];if(files.length){e.preventDefault();files.forEach(f=>safeAction(()=>upload(f))());}});
 $("#composer-box").addEventListener("dragover",e=>e.preventDefault());
 $("#composer-box").addEventListener("drop",e=>{e.preventDefault();[...e.dataTransfer.files].forEach(file=>safeAction(()=>upload(file))());});
 async function upload(file) {
   if(!state.current||!file)return;
-  if(state.running)throw new Error("Wait for this response to finish before attaching more work.");
-  if(!file.type.startsWith("image/"))throw new Error("Attach a photo or image of your work (PNG, JPEG, WebP or HEIC).");
-  if(file.size>25*1024*1024)throw new Error("This photo is over 25 MB. Choose a smaller image.");
-  const sid=state.current.id;state.uploading++;$("#draft-label").textContent="Uploading…";announce("Uploading your work…");
+  if(state.running)throw new Error("Wait for this response to finish before attaching more files.");
+  if(file.size>50*1024*1024)throw new Error(`${file.name||"This file"} is over 50 MB. Choose a smaller file.`);
+  const sid=state.current.id,name=file.name||"Pasted image.png";state.uploading++;$("#draft-label").textContent="Uploading…";announce(`Uploading ${name}…`);
   try{
-    const r=await fetch(`/api/upload?session=${sid}`,{method:"POST",headers:{"Content-Type":file.type},body:file});
-    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"Photo upload failed. Try again.");
-    const p=await r.json();p.name=file.name||"Pasted image";
+    const r=await fetch(`/api/upload?session=${sid}&name=${encodeURIComponent(name)}`,{method:"POST",headers:{"Content-Type":file.type||"application/octet-stream"},body:file});
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||`Uploading ${name} failed. Try again.`);
+    const p=await r.json();p.name=name;
+    if(p.note)showError(`${name}: ${p.note}`);
     if(state.current?.id===sid){state.pending.push(p);renderPending();saveDraft();}
     else {const d=readLocal("draft:"+sid,{text:"",pending:[]});d.pending.push(p);writeLocal("draft:"+sid,d);}
-    announce("Photo attached. Add your answer, then Send.");
+    announce(`${p.kind==="file"?name:"Photo"} attached. Add your message, then Send.`);
   } finally {state.uploading--;if(state.current?.id===sid)saveDraft();}
 }
 function renderPending() {
-  $("#pending").innerHTML=state.pending.map((p,i)=>`<span class="pend"><img src="${esc(p.url||uploadUrl(p.path))}" alt="${esc(p.name||"Attached work")}"><button data-remove-pending="${i}" aria-label="Remove ${esc(p.name||"attached photo")}">×</button></span>`).join("");
+  $("#pending").innerHTML=state.pending.map((p,i)=>p.kind==="file"
+    ?`<span class="pend pend-file" title="${esc(p.text?"The tutor reads a text copy of this file":"The tutor gets the original file")}">${icon("file")}<span>${esc(p.name||"File")}</span><button data-remove-pending="${i}" aria-label="Remove ${esc(p.name||"attached file")}">×</button></span>`
+    :`<span class="pend"><img src="${esc(p.url||uploadUrl(p.path))}" alt="${esc(p.name||"Attached work")}"><button data-remove-pending="${i}" aria-label="Remove ${esc(p.name||"attached photo")}">×</button></span>`).join("");
   $$("#pending button").forEach(b=>b.onclick=()=>{state.pending.splice(+b.dataset.removePending,1);renderPending();saveDraft();});
 }
 function sourceFile(src){try{const m=new URL(src,location.origin).pathname.match(/^\/page\/([\w-]+)\/(\d+)\/\d+(?:\.png)?$/);return m?`/file/${m[1]}/${m[2]}`:null;}catch{return null;}}

@@ -5,6 +5,14 @@
 // functions only and starts its ticker once app.js has wired the DOM (focusInit).
 
 const FOCUS_BREAK = {50: 10, 25: 5};
+// Supervised breaks (sprint/PROTOCOL.md): he picks a kind, the break screen stays up, and the server calls him back
+// with a desktop alert and a sound, then every 2 min until he's back. No "not yet": one 2-minute snooze, or stop.
+const BREAKS = {
+  rest: {label: "Quiet rest", minutes: 7, text: "Sit back, eyes closed, no phone, no music. Let your mind drift; don’t review. This is when new material settles."},
+  walk: {label: "Walk", minutes: 10, text: "Walk outside or around the building; the phone stays here. Look at things far away."},
+  move: {label: "Water + stretch", minutes: 5, text: "Refill your water, stretch your back and shoulders, ten slow squats. Away from screens."},
+};
+const breakApi = body => api("/api/sprint/break", body).catch(() => ({}));
 let focusTicker = null;
 
 const focusState = () => readLocal("focus", null);  // {phase: "focus"|"break", started, ends, minutes, startMastered}
@@ -45,6 +53,7 @@ function startFocus(minutes = focusLength(), opts = {}) {
   }
   writeLocal("focusLength", minutes);
   writeLocal("focus", {phase: "focus", started: Date.now(), ends: Date.now() + minutes * 60000, minutes, startMastered: focusMasteredToday()});
+  window.labEvent?.("focus.start", {minutes});
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
   $("#focus-dialog")?.close();
   focusTick();
@@ -52,16 +61,45 @@ function startFocus(minutes = focusLength(), opts = {}) {
   if (state.view === "calendar") renderWorkspace();
 }
 
-function startBreak(minutes) {
+async function startBreak(minutes, kind = "walk") {
   const f = focusState();
   minutes = minutes || FOCUS_BREAK[f?.minutes] || 10;
-  writeLocal("focus", {phase: "break", started: Date.now(), ends: Date.now() + minutes * 60000, minutes});
-  $("#focus-dialog")?.close();
+  await breakApi({event: "start", minutes, kind});  // the server's own timer sends the alerts; the page keeps its clock
+  writeLocal("focus", {phase: "break", started: Date.now(), ends: Date.now() + minutes * 60000, minutes, kind, block: f?.minutes});
+  window.labEvent?.("focus.break", {minutes, kind});
   focusTick();
+  breakScreen();
   announce(`Break started: ${minutes} minutes.`);
 }
 
+// The break screen: what to do, when it ends, and that he'll be called back. Esc closes it; the next tick reopens it.
+function breakScreen() {
+  const f = focusState();
+  if (f?.phase !== "break") return;
+  const b = BREAKS[f.kind] || BREAKS.walk, at = new Date(f.ends).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  focusDialog(`${b.label} · back at ${at}`, `${b.text} A sound and an alert will call you back; you don’t need to watch the clock.`, [
+    ["ghost", "I’m back early", () => breakBack()],
+  ]);
+}
+
+async function breakBack(then = "study") {
+  const f = focusState();
+  await breakApi({event: then === "stop" ? "stop" : "back"});
+  writeLocal("focus", null);
+  $("#focus-dialog")?.close();
+  if (then === "stop") return stopFocus("Stopped for now. The plan keeps your spot.");
+  const minutes = f?.minutes;
+  const hook = state.current ? state.sessions.find(s => s.id === state.current.id)?.next_question : null;
+  const warm = state.current && state.current.messages?.length && typeof window.momentumBack === "function";
+  if (warm) safeAction(() => window.momentumBack("break", minutes))();
+  else if (hook) preparePrompt(`Let's pick up where we stopped. ${hook}`);
+  else if (state.current) $("#input").focus();
+  else location.hash = "calendar";
+  startFocus(f?.block || focusLength(), {ready: true});
+}
+
 function stopFocus(message = "Focus block ended.") {
+  if (["break", "over"].includes(focusState()?.phase)) breakApi({event: "stop"});
   writeLocal("focus", null);
   $("#focus-dialog")?.close();
   focusTick();
@@ -76,6 +114,7 @@ function focusNotify(title, body) {
 
 async function focusDone(f) {
   writeLocal("focus", {...f, phase: "done"});
+  window.labEvent?.("focus.done");
   try { await loadCalendar(); } catch { /* the dialog still works offline */ }
   const mastered = Math.max(0, focusMasteredToday() - (f.startMastered || 0));
   const brk = FOCUS_BREAK[f.minutes] || 10;
@@ -85,27 +124,36 @@ async function focusDone(f) {
   const idea = ideas[(readLocal("breakIdea", 0) + 1) % ideas.length];
   writeLocal("breakIdea", ideas.indexOf(idea));
   const what = mastered ? `${mastered} concept${mastered > 1 ? "s" : ""} mastered in this block.` : "No new concepts marked mastered in this block. Groundwork counts; the checks come next.";
-  focusDialog(`${f.minutes} minutes done`, `${what} Take ${brk}, away from screens: ${idea} Scrolling doesn’t rest your attention; moving does.`, [
-    ["primary", `Take ${brk} minutes`, () => startBreak(brk)],
-    ["ghost", "Keep going for 25 more", () => startFocus(25)],
+  // New material this block → quiet rest first (it helps it settle); otherwise a walk, or a short reset after 25.
+  const rec = mastered ? "rest" : f.minutes >= 50 ? "walk" : "move";
+  const kinds = [rec, ...Object.keys(BREAKS).filter(k => k !== rec)];
+  focusDialog(`${f.minutes} minutes done`, `${what} ${rec === "rest" ? "New material: a quiet rest helps it settle." : `Take a break away from screens. ${idea}`} Scrolling doesn’t rest your attention.`, [
+    ...kinds.map((k, i) => [i ? "ghost" : "primary", `${BREAKS[k].label} · ${BREAKS[k].minutes} min${i ? "" : " (suggested)"}`, () => startBreak(BREAKS[k].minutes, k)]),
+    ...(window.lightningStart && (state.current || state.course) ? [["ghost", "Lightning round first (3 min)", () => { $("#focus-dialog").close(); window.lightningStart(); }]] : []),
+    ["text-button", "Keep going for 25 more", () => startFocus(25)],
     ["text-button", "Stop for now", () => stopFocus("Nice place to stop. The plan keeps your spot.")],
   ]);
   focusNotify("Focus block done", `${what} Time for a ${brk}-minute break.`);
 }
 
+// Back to it eases him in: one easier question first (momentum.js), then the one he stopped on.
 function focusBreakOver() {
-  writeLocal("focus", null);
+  const f = focusState();
+  if (f?.phase === "break") writeLocal("focus", {...f, phase: "over", overSince: f.ends});
+  const g = focusState(), over = Math.max(0, Math.floor((Date.now() - g.overSince) / 60000));
+  focusBreakOver.shown = over;
   const hook = state.current ? state.sessions.find(s => s.id === state.current.id)?.next_question : null;
-  focusDialog("Break’s over", hook ? `Your next question is waiting: “${hook}”` : "Pick up the next question while it’s still warm.", [
-    ["primary", "Back to it", () => {
-      startFocus();
-      if (hook) preparePrompt(`Let's pick up where we stopped. ${hook}`);
-      else if (state.current) $("#input").focus();
-      else location.hash = "calendar";
-    }],
-    ["text-button", "Not yet", () => $("#focus-dialog").close()],
+  const warm = state.current && state.current.messages?.length && typeof window.momentumBack === "function";
+  focusDialog(over ? `Break’s ${over} min over` : "Break’s over", warm ? `One easier warm-up question first, then the one you stopped on${hook ? `: “${hook}”` : "."}`
+    : hook ? `Your next question is waiting: “${hook}”` : "Pick up the next question while it’s still warm.", [
+    ["primary", "Back to it", () => breakBack()],
+    ...(!g.snoozed ? [["ghost", "2 more minutes (once)", async () => {
+      await breakApi({event: "snooze", minutes: 2});
+      writeLocal("focus", {...focusState(), phase: "break", ends: Date.now() + 120000, snoozed: true});
+      focusTick(); breakScreen();
+    }]] : []),
+    ["text-button", "Stop for today", () => breakBack("stop")],
   ]);
-  focusNotify("Break’s over", "Back to it when you’re ready.");
 }
 
 function focusDialog(title, text, actions) {
@@ -133,13 +181,16 @@ function focusStartReminder() {
   if (seen.date === calData.today && (seen.done || Date.now() < (seen.snooze || 0))) return;
   if (now < start || now - start > 3 * 3600e3) return;
   const block = calNow()?.block;
+  const teaser = block ? state.sessions.find(s => s.course === block.course)?.teaser : null;
   writeLocal("startReminder", {date: calData.today, done: true});
-  focusDialog(`It’s ${calTime(at)}, your start time`, block ? `First up: ${block.course_title} ${block.title}${block.detail ? " · " + block.detail : ""}.` : "Your plan for today is ready on This week.", [
+  focusDialog(`It’s ${calTime(at)}, your start time`, (block ? `First up: ${block.course_title} ${block.title}${block.detail ? " · " + block.detail : ""}.` : "Your plan for today is ready on This week.")
+    + (teaser ? ` Where you left off: ${teaser}` : ""), [
     ["primary", "Start a focus block", () => { startFocus(); if (block && !state.current) calStart(block); }],
+    ...(block && typeof window.momentumOne === "function" ? [["ghost", "Just one question", () => { $("#focus-dialog").close(); safeAction(() => window.momentumOne(block.course))(); }]] : []),
     ["ghost", "In 15 minutes", () => { writeLocal("startReminder", {date: calData.today, snooze: Date.now() + 15 * 60000}); $("#focus-dialog").close(); }],
     ["text-button", "Not today", () => $("#focus-dialog").close()],
   ]);
-  focusNotify("Time to start", block ? `${block.course_title} ${block.title}` : "Your plan is ready.");
+  focusNotify("Time to start", teaser || (block ? `${block.course_title} ${block.title}` : "Your plan is ready."));
 }
 
 function focusTick() {
@@ -147,13 +198,16 @@ function focusTick() {
   const f = focusState(), btn = $("#btn-focus");
   if (f && (f.phase === "focus" || f.phase === "break") && Date.now() >= f.ends) {
     if (f.phase === "focus") focusDone(f); else focusBreakOver();
-  }
+  } else if (f?.phase === "over" && (!$("#focus-dialog")?.open || focusBreakOver.shown !== Math.floor((Date.now() - f.overSince) / 60000)))
+    focusBreakOver();                                               // keeps the call-back up (and its minutes current) until he answers
+  else if (f?.phase === "break" && !$("#focus-dialog")?.open) breakScreen();
   const g = focusState();
   if (btn) {
     if (g?.phase === "focus") { btn.textContent = `Focus · ${focusLeft(g)} min left`; btn.setAttribute("aria-pressed", "true"); }
     else if (g?.phase === "break") { btn.textContent = `Break · ${focusLeft(g)} min`; btn.setAttribute("aria-pressed", "true"); }
+    else if (g?.phase === "over") { btn.textContent = "Break over · back?"; btn.setAttribute("aria-pressed", "true"); }
     else { btn.textContent = "Focus"; btn.setAttribute("aria-pressed", "false"); }
-    btn.title = g?.phase === "focus" ? "End this focus block" : g?.phase === "break" ? "End the break" : `Start a ${focusLength()}-minute focus block`;
+    btn.title = g?.phase === "focus" ? "End this focus block" : ["break", "over"].includes(g?.phase) ? "End the break and get back to it" : `Start a ${focusLength()}-minute focus block`;
   }
 }
 
@@ -164,8 +218,8 @@ function focusClick() {
       ["ghost", "Keep going", () => $("#focus-dialog").close()],
       ["primary", "End block", () => stopFocus()],
     ]);
-  } else if (f?.phase === "break") {
-    startFocus();
+  } else if (f?.phase === "break" || f?.phase === "over") {
+    breakBack();
   } else {
     startFocus();
   }

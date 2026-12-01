@@ -1,0 +1,83 @@
+/* coach.js: aside chip, suggestion banner, file attachments, watch-outs + terms cards, app wishlist. */
+
+/* aside in progress (or about to start), in the study-tools row */
+.aside-chip {
+  display:inline-flex; align-items:center; gap:8px; min-height:30px; padding:2px 4px 2px 10px;
+  border:1px solid var(--indigo); border-radius:6px; background:var(--selected); font-size:11.5px; color:var(--ink);
+}
+.aside-chip[hidden] { display:none }
+.aside-chip .text-button { min-height:24px; padding:2px 8px; font-size:11.5px }
+.aside-dot { width:7px; height:7px; border-radius:50%; background:var(--indigo); flex:none }
+.aside-dot.pending { background:none; border:1.5px solid var(--indigo) }
+
+/* the app's suggestion when he's stuck or says he doesn't remember */
+.coach-suggest {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-bottom:8px; padding:8px 10px 8px 12px;
+  border:1px solid var(--line); border-inline-start:3px solid var(--indigo); border-radius:8px;
+  background:var(--raise); font-size:13px; color:var(--ink);
+}
+.coach-suggest[hidden] { display:none }
+.coach-suggest > span:first-child { flex:1 1 260px }
+.coach-suggest-actions { display:flex; gap:6px; align-items:center }
+.coach-suggest .ghost { min-height:30px; padding:4px 10px; font-size:12.5px }
+
+/* attached files: pending in the composer, and in his sent messages */
+.pend.pend-file {
+  display:inline-flex; align-items:center; gap:6px; width:auto; max-width:240px; height:40px; padding:0 30px 0 10px;
+  border:1px solid var(--line); border-radius:8px; background:var(--raise); font-size:12.5px; position:relative;
+}
+.pend.pend-file svg { width:16px; height:16px; flex:none }
+.pend.pend-file > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.file-chip {
+  display:inline-flex; align-items:center; gap:6px; max-width:100%; margin:6px 6px 0 0; padding:5px 10px;
+  border:1px solid var(--line); border-radius:8px; background:var(--raise); color:var(--ink); font-size:12.5px; text-decoration:none;
+}
+.file-chip:hover { background:var(--hover) }
+.file-chip svg { width:15px; height:15px; flex:none }
+.file-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+
+/* watch-outs and terms (Exam prep + Progress) */
+.coach-cards { display:grid; gap:12px; margin:0 0 20px }
+.coach-cards.on-prep { margin-top:20px }
+.coach-card { border:1px solid var(--line); border-radius:10px; background:var(--raise); padding:14px 16px }
+.coach-head { display:flex; align-items:flex-start; gap:12px; flex-wrap:wrap; justify-content:space-between; margin-bottom:8px }
+.coach-card h3 { margin:0; font-size:15px; font-weight:600 }
+.coach-head p { margin:2px 0 0; font-size:12.5px; color:var(--ink2) }
+.coach-head .ghost { min-height:32px; padding:4px 12px; font-size:12.5px }
+.wo-list { list-style:none; margin:0; padding:0; counter-reset:wo }
+.wo-list li {
+  display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:4px 12px;
+  padding:8px 0; border-top:1px solid var(--line); font-size:13.5px;
+}
+.wo-list li:first-child { border-top:none }
+.wo-slip { color:var(--ink) }
+.wo-meta { color:var(--muted); font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums }
+.wo-list .text-button { min-height:28px; padding:2px 8px; font-size:12.5px }
+@media (max-width:640px) {
+  .wo-list li { grid-template-columns:1fr auto }
+  .wo-slip { grid-column:1 / -1 }
+}
+.coach-terms summary { cursor:pointer; list-style:none }
+.coach-terms summary::-webkit-details-marker { display:none }
+.coach-terms summary h3::before { content:"▸ "; color:var(--muted) }
+.coach-terms[open] summary h3::before { content:"▾ " }
+.coach-terms summary h3 span { color:var(--muted); font-weight:500; margin-inline-start:4px }
+.coach-terms dl { margin:10px 0 12px; display:grid; gap:8px }
+.coach-terms dl > div { display:grid; grid-template-columns:minmax(120px, 200px) 1fr; gap:4px 14px; font-size:13.5px }
+.coach-terms dt { font-weight:600 }
+.coach-terms dd { margin:0; color:var(--ink2) }
+.coach-card .katex { font-size:1.02em }
+.coach-concept { font-size:11.5px; color:var(--muted); margin-inline-start:4px }
+@media (max-width:640px) { .coach-terms dl > div { grid-template-columns:1fr } }
+
+/* app wishlist dialog */
+#wish-dialog { width:min(560px, calc(100vw - 32px)) }
+#wish-dialog textarea { width:100%; box-sizing:border-box; font:inherit; padding:8px 10px; border:1px solid var(--line2); border-radius:8px; background:var(--raise) }
+.wish-sub { margin:18px 0 6px; font-size:13px; color:var(--ink2) }
+.wish-list { list-style:none; margin:0; padding:0; max-height:280px; overflow:auto }
+.wish-list li { padding:6px 0; border-top:1px solid var(--line); font-size:13px }
+.wish-list li:first-child { border-top:none }
+#wish-dialog .wish-list label { display:flex; gap:10px; align-items:flex-start; margin:0; font-weight:400; color:var(--ink) }
+#wish-dialog .wish-list input[type="checkbox"] { width:16px; height:16px; min-height:0; margin:2px 0 0; padding:0; flex:none; accent-color:var(--ink) }
+.wish-list li.done span { color:var(--muted); text-decoration:line-through }
+.wish-list li.empty { color:var(--muted) }

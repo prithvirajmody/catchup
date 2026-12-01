@@ -10,7 +10,8 @@ _spec = importlib.util.spec_from_file_location("catchup_sync", os.path.join(_ROO
 _sync = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_sync)
 
-CANVAS = os.environ.get("CATCHUP_CANVAS_URL", "https://canvas.example.edu").rstrip("/")
+CANVAS = (os.environ.get("CATCHUP_CANVAS_URL")
+          or json.load(open(os.path.join(_ROOT, "profile.json"))).get("canvas_url", "")).rstrip("/")
 _tab = next((t for t in list_tabs() if t["url"].startswith(CANVAS)), None)
 switch_tab(_tab["targetId"]) if _tab else (new_tab(CANVAS + "/"), wait_for_load())
 

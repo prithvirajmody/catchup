@@ -73,12 +73,38 @@ class MotivationTest(unittest.TestCase):
         self.assertEqual(led["days"][-2]["minutes"], 15)
         self.assertEqual(led["days"][-3]["mastered"], 1)
         self.assertFalse(led["streak_today"])          # 16 min and nothing mastered yet today
-        self.assertEqual(led["streak"], 0)              # yesterday (15 min, nothing mastered) broke it
+        self.assertEqual(led["streak"], 1)              # yesterday (15 min, nothing mastered) used the week's skip
+        self.assertEqual(led["skipped"], [(TODAY - timedelta(days=1)).isoformat()])
         log["phy"]["10.3"] = y.isoformat()
         self.assertEqual(server.study_ledger(TODAY, log)["streak"], 2)
         log["phy"]["10.4"] = TODAY.isoformat()
         led = server.study_ledger(TODAY, log)
         self.assertEqual((led["streak"], led["streak_today"], len(led["today"]["mastered"])), (3, True, 1))
+
+    def test_streak_forgives_rest_days_and_one_skip_a_week(self):
+        # TODAY is Mon Nov 16. Mastery marks a day as active. Planned: Sat Nov 14 off (0 h).
+        cfg = {"days": {"2026-11-14": 0}, "weekly_hours": {d: 4 for d in server.WEEKDAYS}}
+        day = lambda n: (TODAY - timedelta(days=n)).isoformat()
+        log = {"c": {f"x{n}": day(n) for n in (0, 1, 3, 4, 5, 6, 7, 8, 9)}}   # Nov 13 (n=3) active, Nov 14 (n=2) rest
+        led = server.study_ledger(TODAY, log, cfg=cfg)
+        self.assertEqual(led["streak"], 9)                                    # bridged the planned rest day
+        self.assertEqual(led["rest_days"], ["2026-11-14"])
+        self.assertEqual(led["skipped"], [])
+        del log["c"]["x5"]                                                    # miss Wed Nov 11: this week's skip
+        led = server.study_ledger(TODAY, log, cfg=cfg)
+        self.assertEqual((led["streak"], led["skipped"]), (8, ["2026-11-11"]))
+        self.assertFalse(led["skip_used"])                                    # that was last week; this week's is free
+        del log["c"]["x6"]                                                    # a second miss in the same week breaks it
+        self.assertEqual(server.study_ledger(TODAY, log, cfg=cfg)["streak"], 4)
+        del log["c"]["x1"]                                                    # miss Sun Nov 15: uses the Nov 9-15 skip
+        led = server.study_ledger(TODAY, log, cfg=cfg)
+        self.assertEqual(led["skipped"][:1], ["2026-11-15"])
+        self.assertEqual(led["streak"], 3)                                    # today, Fri 13, Thu 12; Wed 11 needs a 2nd skip
+        none = server.study_ledger(TODAY, {}, cfg=cfg)
+        self.assertEqual((none["streak"], none["skipped"]), (0, []))         # skips never stand in for study
+        self.assertEqual(server.study_ledger(TODAY, log)["streak"], 1)       # no calendar: no rest days, the weekly skip still applies
+        rest_cfg = {"days": {TODAY.isoformat(): 0}, "weekly_hours": {d: 4 for d in server.WEEKDAYS}}
+        self.assertTrue(server.study_ledger(TODAY, {"c": {"y": day(1)}}, cfg=rest_cfg)["rest_today"])
 
     def test_pace_projects_finish_from_recent_active_days(self):
         concepts = {f"9.{i}": {} for i in range(1, 11)}

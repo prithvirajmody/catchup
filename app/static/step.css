@@ -1,0 +1,15 @@
+/* Step-size slider in the composer's study-tools row (app.js: STEPS, setStep). */
+.step-size {
+  display:flex; align-items:center; gap:7px;
+  margin-inline-start:auto;
+  min-height:30px; padding:0 0 0 10px;
+  font-size:11px; color:var(--ink2);
+}
+.step-size label { font-weight:600; color:var(--ink); white-space:nowrap }
+.step-size .step-end { color:var(--muted) }
+.step-size input[type="range"] { width:104px; height:22px; margin:0; accent-color:var(--ink); cursor:pointer }
+.step-size output { min-width:72px; font-weight:600; color:var(--ink); white-space:nowrap }
+@media (max-width:640px) {
+  .step-size { margin-inline-start:0; padding-inline-start:0; flex-basis:100% }
+  .step-size input[type="range"] { flex:1 }
+}

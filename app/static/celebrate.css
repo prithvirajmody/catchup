@@ -46,3 +46,6 @@
 .focus-check label, .focus-skip { display:flex; gap:8px; align-items:center; cursor:pointer }
 .focus-treat { color:var(--ink) !important }
 .focus-skip { margin:0 0 16px; color:var(--ink2); font-size:13px }
+/* supervised breaks: the break kinds wrap onto two rows instead of squeezing */
+#focus-dialog .dialog-actions { flex-wrap:wrap; justify-content:flex-start; gap:8px }
+#focus-dialog .dialog-actions button { white-space:nowrap }

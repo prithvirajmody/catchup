@@ -1,0 +1,113 @@
+/* Interactive ```plot widget (plot.js). Series colours are the validated categorical palette
+   (light: worst adjacent CVD ΔE 9.1; dark: 8.4). Three light slots sit under 3:1 on white, so every chart keeps a
+   legend, direct labels and the Values table. Text stays in ink tokens; only marks wear series colour. */
+.iplot {
+  --sr0:#2a78d6; --sr1:#eb6834; --sr2:#1baf7a; --sr3:#eda100; --sr4:#e87ba4; --sr5:#008300; --sr6:#6250d6; --sr7:#e34948;
+  position:relative;
+  font:13px/1.35 var(--sans);
+  color:var(--ink);
+}
+:root[data-theme="dark"] .iplot {
+  --sr0:#3987e5; --sr1:#d95926; --sr2:#199e70; --sr3:#c98500; --sr4:#d55181; --sr5:#0ca30c; --sr6:#9085e9; --sr7:#e66767;
+}
+.iplot .k0 { --c:var(--sr0) } .iplot .k1 { --c:var(--sr1) } .iplot .k2 { --c:var(--sr2) } .iplot .k3 { --c:var(--sr3) }
+.iplot .k4 { --c:var(--sr4) } .iplot .k5 { --c:var(--sr5) } .iplot .k6 { --c:var(--sr6) } .iplot .k7 { --c:var(--sr7) }
+.iplot .f0, .iplot .w0 { --c:var(--sr0) } .iplot .f1, .iplot .w1 { --c:var(--sr1) } .iplot .f2, .iplot .w2 { --c:var(--sr2) }
+.iplot .f3, .iplot .w3 { --c:var(--sr3) } .iplot .f4, .iplot .w4 { --c:var(--sr4) } .iplot .f5, .iplot .w5 { --c:var(--sr5) }
+.iplot .f6, .iplot .w6 { --c:var(--sr6) } .iplot .f7, .iplot .w7 { --c:var(--sr7) }
+
+.iplot-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px }
+.iplot-title { font:600 14px/20px var(--display); letter-spacing:-0.01em; margin-inline-end:auto }
+.iplot-tools { display:flex; gap:4px; margin-inline-start:auto }
+.iplot-btn {
+  min-height:28px; padding:3px 9px; border:1px solid var(--line); border-radius:6px; background:none;
+  font-size:12px; color:var(--ink2);
+}
+.iplot-btn.sq { width:28px; padding:0; font-size:15px; line-height:1 }
+.iplot-btn:hover { background:var(--hover); color:var(--ink) }
+.iplot-btn[aria-pressed="true"] { background:var(--selected); border-color:var(--indigo); color:var(--ink) }
+
+.iplot-legend { display:flex; flex-wrap:wrap; gap:4px 6px; margin-bottom:4px }
+.iplot-key {
+  display:inline-flex; align-items:center; gap:7px; min-height:28px; padding:3px 9px 3px 7px;
+  border:1px solid transparent; border-radius:6px; background:none; font-size:12.5px; color:var(--ink2);
+}
+.iplot-key:hover { background:var(--hover) }
+.iplot-key[aria-pressed="false"] { color:var(--muted); text-decoration:line-through }
+.iplot-key[aria-pressed="false"] .iplot-swatch { opacity:.3 }
+.iplot-swatch { width:18px; height:0; border-top:2px solid var(--c); border-radius:1px; flex:none }
+.iplot-swatch.dash { border-top-style:dashed }
+.iplot-swatch.dot { width:9px; height:9px; border:none; border-radius:50%; background:var(--c) }
+
+.iplot-panels { display:grid; gap:4px }
+.iplot-panels.row { grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)) }
+.fig .iplot .ip-svg, .iplot .ip-svg {
+  display:block; width:100%; height:auto; max-width:100%;
+  fill:none; stroke:none; stroke-width:1;
+  cursor:crosshair; touch-action:pan-y; user-select:none; -webkit-user-select:none;
+  border-radius:6px;
+}
+.iplot .ip-svg.dragging { cursor:grabbing }
+.iplot .ip-svg:focus-visible { outline:2px solid var(--indigo); outline-offset:2px }
+.ip-svg text { stroke:none }
+.ip-ptitle { font:600 12.5px var(--sans); fill:var(--ink2) }
+.ip-tick text { font:11px var(--sans); fill:var(--muted); font-variant-numeric:tabular-nums }
+.ip-axlabel { font:italic 13px var(--serif); fill:var(--ink2) }
+.ip-grid line { stroke:var(--line); stroke-width:1 }
+.ip-axis line { stroke:var(--ink2); stroke-width:1.2 }
+.ip-line { fill:none; stroke:var(--c); stroke-width:2; stroke-linejoin:round; stroke-linecap:round }
+.ip-line.dash { stroke-dasharray:6 5 }
+.ip-stem { stroke:var(--c); stroke-width:2; stroke-linecap:round }
+.ip-dot { fill:var(--c); stroke:var(--raise); stroke-width:2 }
+.ip-wash { fill:color-mix(in srgb, var(--c) 16%, transparent); stroke:none }
+.ip-ref { stroke:var(--muted); stroke-dasharray:4 4; stroke-width:1.2 }
+.ip-arrow { fill:none; stroke:var(--ink2); stroke-width:1.3; stroke-linecap:round }
+.ip-point { fill:var(--ink); stroke:var(--raise); stroke-width:2 }
+.ip-label {
+  font:13px var(--serif); fill:var(--ink);
+  paint-order:stroke; stroke:var(--raise) !important; stroke-width:4px; stroke-linejoin:round;
+}
+.ip-end { font-size:12px; fill:var(--ink2) }
+.ip-cross { stroke:var(--ink2); stroke-width:1; opacity:.55 }
+.ip-hdot { fill:var(--c); stroke:var(--raise); stroke-width:2.5 }
+
+.iplot-tip {
+  position:absolute; z-index:3; pointer-events:none; min-width:120px; max-width:280px;
+  padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--raise);
+  box-shadow:0 6px 20px rgb(0 0 0 / .12); font-size:12.5px;
+}
+.iplot-tip-x { color:var(--muted); font-size:11.5px; margin-bottom:3px; font-variant-numeric:tabular-nums }
+.iplot-tip-panel { color:var(--muted); font-size:11px; margin-top:4px }
+.iplot-tip-row { display:grid; grid-template-columns:14px auto 1fr; align-items:center; gap:7px; line-height:20px }
+.iplot-tip-row strong { font-weight:600; font-variant-numeric:tabular-nums; color:var(--ink) }
+.iplot-tip-name { color:var(--ink2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.iplot-tip-key { width:14px; border-top:2px solid var(--c) }
+.iplot-tip-key.dash { border-top-style:dashed }
+.iplot-tip-key.pt { width:8px; height:8px; border:none; border-radius:50%; background:var(--ink); justify-self:center }
+
+.iplot-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin-top:8px }
+.iplot-slider { display:flex; align-items:center; gap:8px; min-width:min(100%, 260px); flex:1 1 260px }
+.iplot-slider label { font-size:12.5px; color:var(--ink2); white-space:nowrap }
+.iplot .iplot-slider input[type="range"] { flex:1; min-width:90px; height:22px; margin:0; padding:0; border:0; background:none; accent-color:var(--ink) }
+.iplot .iplot-num {
+  width:76px; height:30px; min-height:0; box-sizing:border-box; padding:2px 6px; border:1px solid var(--line); border-radius:6px;
+  background:var(--raise); font-size:12.5px; font-variant-numeric:tabular-nums;
+}
+.iplot-readouts { display:flex; flex-wrap:wrap; gap:4px 16px; margin:0 }
+.iplot-readouts div { display:flex; gap:6px; align-items:baseline }
+.iplot-readouts dt { color:var(--ink2); font-size:12.5px }
+.iplot-readouts dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums }
+
+.iplot-foot { display:flex; flex-wrap:wrap; align-items:flex-start; gap:4px 12px; margin-top:6px }
+.iplot-hint { font-size:11.5px; color:var(--muted); margin-inline-end:auto }
+.iplot-table summary { font-size:12px; color:var(--ink2); cursor:pointer; text-decoration:underline; text-underline-offset:3px }
+.iplot-table[open] { flex-basis:100% }
+.iplot-table-body { display:flex; flex-wrap:wrap; gap:12px; margin-top:6px; max-height:280px; overflow:auto }
+.iplot-table table { border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums }
+.iplot-table caption { text-align:start; font-weight:600; padding-bottom:3px }
+.iplot-table th, .iplot-table td { padding:2px 10px; border-bottom:1px solid var(--line); text-align:end }
+.iplot-table thead th { color:var(--ink2); font-weight:600 }
+.iplot-warn { margin:6px 0 0; font-size:12.5px; color:var(--ink2) }
+
+.iplot:fullscreen { background:var(--raise); padding:24px; overflow:auto }
+.iplot:fullscreen .iplot-panels { max-width:min(100%, calc((100vh - 220px) * 1.75)); margin-inline:auto }
