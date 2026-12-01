@@ -13,7 +13,9 @@ from urllib.parse import urlsplit
 
 ROOT = Path(sys.argv[1]).resolve()
 TMP = Path(tempfile.mkdtemp(prefix="catchup-e2e-"))
-CANVAS_PORT, CDP_PORT, APP_PORT = 8899, 9333, int(os.environ.get("E2E_APP_PORT", "8796"))
+CANVAS_PORT = 8899
+CDP_PORT = int(os.environ.get("E2E_CDP_PORT", "9333"))
+APP_PORT = int(os.environ.get("E2E_APP_PORT", "8796"))
 CANVAS, APP = f"http://127.0.0.1:{CANVAS_PORT}", f"http://127.0.0.1:{APP_PORT}"
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -155,8 +157,21 @@ def main():
         log(f"tutor: {tutor}")
         assert tutor["installed"], "the installer didn't install Claude Code"
         log("E2E OK")
+    except BaseException:
+        try:  # what the browser had open helps explain a failed sign-in or crawl
+            with NO_PROXY.open(f"http://127.0.0.1:{CDP_PORT}/json/list", timeout=5) as r:
+                log("browser tabs: " + json.dumps([(t.get("type"), t.get("url")) for t in json.load(r)]))
+        except Exception as e:
+            log(f"browser tabs: unavailable ({e})")
+        tail = (ROOT / "app/server.log")
+        if tail.exists():
+            log("server log tail:\n" + "".join(tail.read_text(errors="replace").splitlines(True)[-20:]))
+        raise
     finally:
-        chrome.terminate()
+        if os.name == "nt":  # the browser's helper processes too, so the next run gets a clean port
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(chrome.pid)], capture_output=True)
+        else:
+            chrome.terminate()
 
 
 if __name__ == "__main__":

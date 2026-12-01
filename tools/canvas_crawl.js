@@ -3,10 +3,16 @@
 // and tools/canvas_list.py (browser-use harness); __ONLY__ is replaced with a list of course ids or null.
 (async () => {
   const base = location.origin;
+  async function get(url) {  // a dropped connection gets two more tries
+    for (let n = 0; ; n++) {
+      try { return await fetch(url, {headers: {Accept: 'application/json'}, credentials: 'same-origin'}); }
+      catch (e) { if (n >= 2) throw e; await new Promise(ok => setTimeout(ok, 1000 * (n + 1))); }
+    }
+  }
   async function getAll(path) {
     let url = base + path; const out = [];
     while (url) {
-      const r = await fetch(url, {headers: {Accept: 'application/json'}, credentials: 'same-origin'});
+      const r = await get(url);
       if (!r.ok) return {error: r.status, partial: out};
       const j = JSON.parse((await r.text()).replace(/^while\(1\);/, ''));
       if (!Array.isArray(j)) return j;

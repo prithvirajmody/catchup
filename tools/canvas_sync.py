@@ -52,16 +52,27 @@ def _poll(tid, expr, limit, every=1.0):
     return None
 
 
-def crawl(tid, ids):
-    """Modules, files, folders and pages of the given courses, merged into courses/manifest.json."""
+def crawl(tid, ids, wait=300, attempts=3):
+    """Modules, files, folders and pages of the given courses, merged into courses/manifest.json.
+
+    A browser can navigate the Canvas tab away mid-crawl (a new Edge profile shows its welcome page, an SSO
+    refresh): that ends the page's script, so start over in a Canvas tab, up to `attempts` times."""
     only = json.dumps(sorted(ids)) if ids else "null"
     body = "\n".join(line for line in CRAWL_JS.splitlines() if not line.startswith("//")).strip().rstrip(";")
-    canvas.evaluate(tid, "window.__catchup = null; " + body.replace("__ONLY__", only)
-                    + ".then(r => { window.__catchup = r; }, e => { window.__catchup = JSON.stringify({error: String(e)}); }); 0")
-    raw = _poll(tid, "window.__catchup", 900, every=2)
-    data = json.loads(raw) if raw else {"error": "timed out after 15 minutes"}
-    if "error" in data:
-        raise canvas.CanvasError(f"listing courses failed: {data['error']}")
+    for attempt in range(1, attempts + 1):
+        try:
+            canvas.evaluate(tid, "window.__catchup = null; " + body.replace("__ONLY__", only)
+                            + ".then(r => { window.__catchup = r; }, e => { window.__catchup = JSON.stringify({error: String(e)}); }); 0")
+            raw = _poll(tid, "window.__catchup === undefined ? '{\"error\": \"page left\"}' : window.__catchup", 900, every=2)
+        except canvas.CanvasError as e:
+            raw = json.dumps({"error": str(e)})
+        data = json.loads(raw) if raw else {"error": "timed out after 15 minutes"}
+        if "error" not in data:
+            break
+        if attempt == attempts or "timed out" in str(data["error"]):
+            raise canvas.CanvasError(f"listing courses failed: {data['error']}")
+        time.sleep(3)
+        tid = signed_in_tab(wait)[0]["id"]
     out = sync.COURSES / "manifest.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     listed = list(data["courses"])
@@ -72,46 +83,61 @@ def crawl(tid, ids):
     return data, listed
 
 
-def download(tid, items, say=print):
+def download(tid, items, say=print, wait=300):
     ok, bad = 0, []
     for n, item in enumerate(items, 1):
         name = Path(item["path"]).name.split("_", 1)[-1]
         say(f"  [{n}/{len(items)}] {name}")
-        canvas.evaluate(tid, """window.__dl = null; (async () => {
-            const r = await fetch(%s, {credentials: 'include'});
-            const ct = r.headers.get('content-type') || '';
-            if (!r.ok || ct.includes('text/html')) { window.__dl = {error: r.status + ' ' + ct}; return; }
-            const buf = new Uint8Array(await r.arrayBuffer());
-            let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-            window.__dl = {b64: btoa(s)};
-          })().catch(e => { window.__dl = {error: String(e)}; }); 0""" % json.dumps(item["url"]))
-        st = _poll(tid, "window.__dl === null ? null : (window.__dl.error ? {error: window.__dl.error} : {n: window.__dl.b64.length})",
-                   180, every=0.5)
-        if not st or "error" in st:
-            bad.append((name, (st or {}).get("error", "timed out")))
-            continue
-        b64 = "".join(canvas.evaluate(tid, f"window.__dl.b64.slice({i}, {i + CHUNK})", timeout=120)
-                      for i in range(0, st["n"], CHUNK))
-        p = Path(item["path"])
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(base64.b64decode(b64))
-        dl_path = Path(item["dl_state"])
-        dl = json.loads(dl_path.read_text()) if dl_path.exists() else {}
-        dl[str(item["id"])] = item["updated_at"]
-        dl_path.write_text(json.dumps(dl, indent=1))
-        ok += 1
-    canvas.evaluate(tid, "window.__dl = null; 0")
+        try:
+            got = download_one(tid, item)
+        except canvas.CanvasError as e:  # the tab went away mid-download: carry on in a fresh Canvas tab
+            got = {"error": str(e)}
+            tid = signed_in_tab(wait)[0]["id"]
+        if "error" in got:
+            bad.append((name, got["error"]))
+        else:
+            ok += 1
+    try:
+        canvas.evaluate(tid, "window.__dl = null; 0")
+    except canvas.CanvasError:
+        pass
     return ok, bad
+
+
+def download_one(tid, item):
+    """Fetch one file in the signed-in tab and save it; {"ok": True} or {"error": why}."""
+    canvas.evaluate(tid, """window.__dl = null; (async () => {
+        const r = await fetch(%s, {credentials: 'include'});
+        const ct = r.headers.get('content-type') || '';
+        if (!r.ok || ct.includes('text/html')) { window.__dl = {error: r.status + ' ' + ct}; return; }
+        const buf = new Uint8Array(await r.arrayBuffer());
+        let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        window.__dl = {b64: btoa(s)};
+      })().catch(e => { window.__dl = {error: String(e)}; }); 0""" % json.dumps(item["url"]))
+    st = _poll(tid, "window.__dl === undefined ? {error: 'page left'} : window.__dl === null ? null : "
+                    "(window.__dl.error ? {error: window.__dl.error} : {n: window.__dl.b64.length})", 180, every=0.5)
+    if not st or "error" in st:
+        return {"error": (st or {}).get("error", "timed out")}
+    b64 = "".join(canvas.evaluate(tid, f"window.__dl.b64.slice({i}, {i + CHUNK})", timeout=120)
+                  for i in range(0, st["n"], CHUNK))
+    p = Path(item["path"])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(base64.b64decode(b64))
+    dl_path = Path(item["dl_state"])
+    dl = json.loads(dl_path.read_text()) if dl_path.exists() else {}
+    dl[str(item["id"])] = item["updated_at"]
+    dl_path.write_text(json.dumps(dl, indent=1))
+    return {"ok": True}
 
 
 def run(ids, wait=300, say=print):
     """List, download and extract the given course ids. Returns the course folders it wrote."""
     tab, user = signed_in_tab(wait)
     say(f"Signed in to Canvas as {user['name']}. Reading your courses (this can take a minute or two)…")
-    manifest, listed = crawl(tab["id"], ids)
+    manifest, listed = crawl(tab["id"], ids, wait)
     todo = sync.pending(manifest, ids)
     say(f"{len(todo)} new or changed lecture file(s) to download.")
-    ok, bad = download(tab["id"], todo, say)
+    ok, bad = download(signed_in_tab(wait)[0]["id"], todo, say, wait)
     if bad:
         say(f"  {len(bad)} file(s) could not be downloaded:")
         for name, why in bad:

@@ -54,6 +54,7 @@ jobs:
         env:
           CATCHUP_BROWSER: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
           E2E_APP_PORT: "8797"
+          E2E_CDP_PORT: "9334"
         run: |
           D="$RUNNER_TEMP/Catch-up"
           rm -rf "$D/courses" "$D/profile.json"
