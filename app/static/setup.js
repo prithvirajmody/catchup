@@ -158,9 +158,11 @@ function renderCanvas() {
     `<p>Install it, then come back here.</p><div class="actions"><a class="button primary" href="https://www.google.com/chrome/" target="_blank" rel="noopener">Get Google Chrome</a>
      <button class="ghost" id="canvas-recheck">I've installed it</button></div>`);
   else if (canvas?.signed_in) html = status("ok", `Signed in to Canvas as ${esc(canvas.name)}.`,
-    `<p class="help">Keep that Chrome window around: Catch-up reuses it to download new notes.</p>`);
+    `<p class="help">You can leave that browser window open or close it: Catch-up reopens it when it needs Canvas.</p>`);
   else if (j?.running) html = status("wait", "A browser window is open on your Canvas. Sign in there.",
     `<p>Use your school login and two-factor, as usual. This page carries on by itself once you're in.</p>
+     <p class="help">Don't see it? ${{windows: "Look for a new Edge or Chrome icon flashing in the taskbar at the bottom of the screen.",
+       mac: "Look for a new Chrome window, or its icon in the Dock."}[st.checks.platform] || "Look for a new Chrome window."}</p>
      <div class="actions"><button class="ghost small" id="canvas-stop">Cancel</button></div>`);
   else html = status("need", `Sign in to ${esc(st.profile.canvas_url.replace(/^https?:\/\//, ""))}.`,
     `${j && j.rc ? `<p class="msg">${esc(j.lines.slice(-1)[0] || "The sign-in didn't complete.")}</p>` : ""}

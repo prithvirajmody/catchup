@@ -122,3 +122,13 @@ details.log pre { font:12px/18px var(--mono); background:var(--code); border-rad
 main:focus, main:focus-visible { outline:none }
 #steps .dot, .status .mark { line-height:1 }
 [hidden] { display:none !important }
+
+/* Disclosure arrows and bullets drawn in CSS: some Windows setups show no marker glyphs at all */
+details > summary { list-style:none; display:inline-flex; align-items:center; gap:8px }
+details > summary::-webkit-details-marker { display:none }
+details > summary::before { content:""; width:0; height:0; border:5px solid transparent; border-left:6px solid currentColor;
+  border-right:0; transition:transform 140ms var(--ease) }
+details[open] > summary::before { transform:rotate(90deg) }
+.tips { list-style:none; padding-left:0 }
+.tips li { position:relative; padding-left:20px }
+.tips li::before { content:""; position:absolute; left:4px; top:10px; width:6px; height:6px; border-radius:50%; background:currentColor }
