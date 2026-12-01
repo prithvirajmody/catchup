@@ -59,3 +59,27 @@ jobs:
           D="$RUNNER_TEMP/Catch-up"
           rm -rf "$D/courses" "$D/profile.json"
           "$D/.venv/Scripts/python.exe" -X utf8 .github/ci/e2e.py "$D"
+
+  # The exact lines from the README, downloading from GitHub (run by hand: Actions → Install and setup → Run workflow).
+  one-liner:
+    if: github.event_name == 'workflow_dispatch'
+    name: one-liner ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    env:
+      CATCHUP_NO_OPEN: "1"
+      CATCHUP_STRICT: "1"
+    steps:
+      - name: Paste the install line (Windows PowerShell)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: irm https://raw.githubusercontent.com/prithvirajmody/catchup/main/install.ps1 | iex
+      - name: Paste the install line (macOS Terminal)
+        if: runner.os != 'Windows'
+        run: curl -fsSL https://raw.githubusercontent.com/prithvirajmody/catchup/main/install.sh | bash
+      - name: The app answers
+        shell: bash
+        run: curl -fsS http://127.0.0.1:8795/api/setup/state | head -c 400
